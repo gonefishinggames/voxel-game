@@ -19,6 +19,8 @@ const JUMP_SPEED: f32 = 8.5;
 const WORLD_SAVE_PATH: &str = "world.save";
 const SNOW_LINE_Y: i32 = 32;
 const SEA_LEVEL_Y: i32 = 12;
+const WATER_FLOW_TICK_SECONDS: f32 = 0.25;
+const WATER_FLOW_MAX_CELLS_PER_TICK: usize = 256;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water }
@@ -60,6 +62,26 @@ fn placement_target_is_free(current: Block) -> bool {
 
 fn broken_cell_becomes(above: Block) -> Block {
     if above == Block::Water { Block::Water } else { Block::Air }
+}
+
+fn water_flow_targets(world: &World, max_cells: usize) -> Vec<(i32, i32, i32)> {
+    let mut out = Vec::new();
+    // Cap spread at sea level: otherwise water floods every open surface forever.
+    for y in 0..=SEA_LEVEL_Y {
+        for x in 0..WORLD_W {
+            for z in 0..WORLD_D {
+                if out.len() >= max_cells { return out; }
+                if world.get(x, y, z) != Block::Air { continue; }
+                let below = world.get(x, y - 1, z);
+                if !(below.solid() || below == Block::Water) { continue; }
+                let has_water = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .iter()
+                    .any(|&(dx, dz)| world.get(x + dx, y, z + dz) == Block::Water);
+                if has_water { out.push((x, y, z)); }
+            }
+        }
+    }
+    out
 }
 
 fn hash2(x: i32, z: i32) -> f32 {
@@ -560,12 +582,22 @@ fn main() {
     let mut last_break = 0.0f64;
     let mut last_place = 0.0f64;
     let mut elapsed = 0.0f32;
+    let mut water_timer = 0.0f32;
 
     set_cursor_grab(true);
 
     loop {
         let dt = get_frame_time().min(0.05);
         elapsed += dt;
+        water_timer += dt;
+        if water_timer >= WATER_FLOW_TICK_SECONDS {
+            water_timer -= WATER_FLOW_TICK_SECONDS;
+            let targets = water_flow_targets(&world, WATER_FLOW_MAX_CELLS_PER_TICK);
+            for (x, y, z) in targets {
+                world.set(x, y, z, Block::Water);
+                chunks.rebuild_around(&world, x, y, z);
+            }
+        }
         let time_of_day = (elapsed / DAY_LENGTH_SECONDS).rem_euclid(1.0);
         clear_background(sky_color_at_time_of_day(time_of_day));
 
@@ -915,6 +947,16 @@ mod tests {
         }
         let avg = total / 20.0;
         println!("bench: generate {:.1} ms, chunks_new {:.1} ms, rebuild_around avg {:.2} ms over 20", gen_ms, chunks_ms, avg);
+    }
+
+    #[test]
+    fn water_flow_targets_spreads_onto_floor() {
+        let mut w = World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize] };
+        w.set(5, 0, 5, Block::Stone);
+        w.set(6, 0, 5, Block::Stone);
+        w.set(5, 1, 5, Block::Water);
+        let targets = water_flow_targets(&w, 256);
+        assert!(targets.contains(&(6, 1, 5)));
     }
 
     #[test]
