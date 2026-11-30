@@ -2,7 +2,7 @@
 
 ## Next
 - Perf: next target is the 246-chunk draw path; frame time is already ~7 ms under Xvfb (software GL, relative baseline only). Measure again after any render change.
-- Water tick perf: falls + spread (1b42fe8) cost ~8 ms max under Xvfb (budget <2 ms). Round 20 in flight (not landed) to cut it.
+- Water tick perf: now ~4.7–6.6 ms max under Xvfb (759331d, 2776c0a); budget <2 ms NOT met. Remaining cost: one full world scan per tick + rebuild_around per changed cell. Next: a water-position index in World updated on set, and batch rebuilds.
 - Features for demo: full water flow (falls 1b42fe8 and bounded spread a8dfd73 landed; no real sim), more biome variety (desert landed), then polish.
 - Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
 
