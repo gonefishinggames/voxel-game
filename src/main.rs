@@ -12,6 +12,7 @@ const VIEW_DIST: i32 = 6;
 const RENDER_DIST: f32 = 200.0;
 const LOD_NEAR: f32 = 40.0;
 const LOD_MID: f32 = 95.0;
+const DAY_LENGTH_SECONDS: f32 = 120.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass }
@@ -417,6 +418,19 @@ fn chunk_passes_cull(dist: f32, to_dot_fwd: f32, chunk_radius: f32, render_dist:
     dist - chunk_radius <= render_dist && to_dot_fwd >= -chunk_radius
 }
 
+fn sky_color_at_time_of_day(time_of_day_fraction: f32) -> Color {
+    let t = time_of_day_fraction.rem_euclid(1.0);
+    let factor = (1.0 - (2.0 * std::f32::consts::PI * t).cos()) / 2.0;
+    let night = Color::new(0.02, 0.02, 0.08, 1.0);
+    let day = Color::new(0.5, 0.7, 1.0, 1.0);
+    Color::new(
+        night.r + (day.r - night.r) * factor,
+        night.g + (day.g - night.g) * factor,
+        night.b + (day.b - night.b) * factor,
+        1.0,
+    )
+}
+
 fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     if len == 0 { return 0; }
     ((current as isize + delta) % len as isize + len as isize) as usize % len
@@ -450,12 +464,15 @@ fn main() {
 
     let mut last_break = 0.0f64;
     let mut last_place = 0.0f64;
+    let mut elapsed = 0.0f32;
 
     set_cursor_grab(true);
 
     loop {
         let dt = get_frame_time().min(0.05);
-        clear_background(Color::new(0.55, 0.75, 0.95, 1.0));
+        elapsed += dt;
+        let time_of_day = (elapsed / DAY_LENGTH_SECONDS).rem_euclid(1.0);
+        clear_background(sky_color_at_time_of_day(time_of_day));
 
         if is_key_pressed(KeyCode::Escape) || is_quit_requested() { break; }
         if is_key_pressed(KeyCode::Key1) { selected_idx = 0; }
@@ -684,6 +701,13 @@ mod tests {
         chunks.rebuild_around(&w, cx, top, cz);
         let mesh = &chunks.meshes[Chunks::idx(cx / CHUNK, top / CHUNK, cz / CHUNK)][0];
         assert!(!mesh.vertices.is_empty());
+    }
+
+    #[test]
+    fn sky_color_noon_brighter_than_midnight() {
+        let noon = sky_color_at_time_of_day(0.5);
+        let midnight = sky_color_at_time_of_day(0.0);
+        assert!(noon.r > midnight.r);
     }
 
     #[test]
