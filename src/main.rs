@@ -570,14 +570,14 @@ fn main() {
         }
 
         if let Some((hx, hy, hz, _)) = hit {
-            draw_cube(vec3(hx as f32, hy as f32, hz as f32), vec3(1.02, 1.02, 1.02), None, Color::new(1.0, 1.0, 1.0, 0.25));
+            draw_cube_wires(vec3(hx as f32 + 0.5, hy as f32 + 0.5, hz as f32 + 0.5), vec3(1.02, 1.02, 1.02), WHITE);
         }
 
         // 2D HUD
         set_camera(&Camera2D::default());
         let (sw, sh) = (screen_width(), screen_height());
-        draw_line(sw / 2.0 - 10.0, sh / 2.0, sw / 2.0 + 10.0, sh / 2.0, 2.0, WHITE);
-        draw_line(sw / 2.0, sh / 2.0 - 10.0, sw / 2.0, sh / 2.0 + 10.0, 2.0, WHITE);
+        draw_line(sw / 2.0 - 8.0, sh / 2.0, sw / 2.0 + 8.0, sh / 2.0, 2.0, WHITE);
+        draw_line(sw / 2.0, sh / 2.0 - 8.0, sw / 2.0, sh / 2.0 + 8.0, 2.0, WHITE);
         draw_rectangle(10.0, sh - 60.0, 220.0, 50.0, Color::new(0.0, 0.0, 0.0, 0.6));
         draw_rectangle(18.0, sh - 52.0, 34.0, 34.0, selected_color);
         draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 60.0, sh - 28.0, 20.0, WHITE);
