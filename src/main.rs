@@ -413,6 +413,10 @@ fn raycast(world: &World, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<(i32
     }
 }
 
+fn chunk_passes_cull(dist: f32, to_dot_fwd: f32, chunk_radius: f32, render_dist: f32) -> bool {
+    dist - chunk_radius <= render_dist && to_dot_fwd >= -chunk_radius
+}
+
 fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     if len == 0 { return 0; }
     ((current as isize + delta) % len as isize + len as isize) as usize % len
@@ -543,6 +547,8 @@ fn main() {
         // render chunks: distance + frustum cull
         let fwd = dir.normalize();
         let chunk_radius = CHUNK as f32 * 1.5;
+        let mut chunks_drawn = 0usize;
+        let total_chunks = (CHUNKS_X * CHUNKS_Y * CHUNKS_Z) as usize;
         for cy in 0..CHUNKS_Y {
             for cz in 0..CHUNKS_Z {
                 for cx in 0..CHUNKS_X {
@@ -553,12 +559,12 @@ fn main() {
                     );
                     let to = center - eye;
                     let dist = to.length();
-                    if dist - chunk_radius > RENDER_DIST { continue; }
-                    if to.dot(fwd) < -chunk_radius { continue; }
+                    if !chunk_passes_cull(dist, to.dot(fwd), chunk_radius, RENDER_DIST) { continue; }
                     let level = if dist < LOD_NEAR { 0 } else if dist < LOD_MID { 1 } else { 2 };
                     let mesh = &chunks.meshes[Chunks::idx(cx, cy, cz)][level];
                     if mesh.vertices.is_empty() { continue; }
                     draw_mesh(mesh);
+                    chunks_drawn += 1;
                 }
             }
         }
@@ -576,6 +582,10 @@ fn main() {
         draw_rectangle(18.0, sh - 52.0, 34.0, 34.0, selected_color);
         draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 60.0, sh - 28.0, 20.0, WHITE);
         draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit", 10.0, 24.0, 16.0, WHITE);
+        let fps_text = format!("FPS: {}", get_fps());
+        let chunks_text = format!("chunks drawn: {} / {}", chunks_drawn, total_chunks);
+        draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
+        draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
 
         next_frame().await
     }
