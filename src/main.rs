@@ -13,6 +13,9 @@ const RENDER_DIST: f32 = 200.0;
 const LOD_NEAR: f32 = 40.0;
 const LOD_MID: f32 = 95.0;
 const DAY_LENGTH_SECONDS: f32 = 120.0;
+const BASE_SPEED: f32 = 5.0;
+const SPRINT_MULTIPLIER: f32 = 1.6;
+const JUMP_SPEED: f32 = 8.5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass }
@@ -431,6 +434,10 @@ fn sky_color_at_time_of_day(time_of_day_fraction: f32) -> Color {
     )
 }
 
+fn horizontal_speed_for(sprinting: bool) -> f32 {
+    if sprinting { BASE_SPEED * SPRINT_MULTIPLIER } else { BASE_SPEED }
+}
+
 fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     if len == 0 { return 0; }
     ((current as isize + delta) % len as isize + len as isize) as usize % len
@@ -510,11 +517,11 @@ fn main() {
         if is_key_down(KeyCode::D) { move_dir += right; }
         if is_key_down(KeyCode::A) { move_dir -= right; }
         if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
-        let speed = if is_key_down(KeyCode::LeftShift) { 8.0 } else { 5.0 };
+        let speed = horizontal_speed_for(is_key_down(KeyCode::LeftShift));
         player.vel.x = move_dir.x * speed;
         player.vel.z = move_dir.z * speed;
         if is_key_down(KeyCode::Space) && player.on_ground {
-            player.vel.y = 8.5;
+            player.vel.y = JUMP_SPEED;
             player.on_ground = false;
         }
         player.vel.y -= 22.0 * dt;
@@ -713,6 +720,12 @@ mod tests {
         let noon = sky_color_at_time_of_day(0.5);
         let midnight = sky_color_at_time_of_day(0.0);
         assert!(noon.r > midnight.r);
+    }
+
+    #[test]
+    fn horizontal_speed_for_sprints() {
+        assert_eq!(horizontal_speed_for(false), BASE_SPEED);
+        assert!((horizontal_speed_for(true) - BASE_SPEED * SPRINT_MULTIPLIER).abs() < 1e-6);
     }
 
     #[test]
