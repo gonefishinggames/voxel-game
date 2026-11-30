@@ -789,4 +789,33 @@ mod tests {
         assert_eq!(cycle_selection(3, -5, 9), 7);
         assert_eq!(cycle_selection(0, 1, 0), 0);
     }
+
+    #[test]
+    #[ignore]
+    fn bench_chunk_mesh_and_edit_rebuild() {
+        use std::time::Instant;
+        let t = Instant::now();
+        let mut w = World::generate();
+        let gen_ms = t.elapsed().as_secs_f64() * 1000.0;
+
+        let t = Instant::now();
+        let mut chunks = Chunks::new(&w);
+        let chunks_ms = t.elapsed().as_secs_f64() * 1000.0;
+
+        let cx = WORLD_W / 2; let cz = WORLD_D / 2;
+        let mut top = 0;
+        for y in (0..WORLD_H).rev() {
+            if w.get(cx, y, cz).solid() { top = y; break; }
+        }
+
+        let mut total = 0.0;
+        for _ in 0..20 {
+            let t = Instant::now();
+            w.set(cx, top, cz, Block::Air);
+            chunks.rebuild_around(&w, cx, top, cz);
+            total += t.elapsed().as_secs_f64() * 1000.0;
+        }
+        let avg = total / 20.0;
+        println!("bench: generate {:.1} ms, chunks_new {:.1} ms, rebuild_around avg {:.2} ms over 20", gen_ms, chunks_ms, avg);
+    }
 }
