@@ -93,6 +93,13 @@ fn fbm(x: f32, z: f32) -> f32 {
     sum
 }
 
+const DESERT_THRESHOLD: f32 = 0.6;
+
+fn desert_field(x: i32, z: i32) -> f32 {
+    // fbm max amplitude is 0.5+0.25+0.125+0.0625 = 0.9375; normalize to 0..=1
+    (fbm(x as f32 / 64.0, z as f32 / 64.0) / 0.9375).clamp(0.0, 1.0)
+}
+
 fn voxels_to_save_bytes(voxels: &[Block]) -> Vec<u8> {
     voxels.iter().map(|b| b.id() as u8).collect()
 }
@@ -130,9 +137,10 @@ impl World {
                 let h = fbm(nx, nz);
                 let height = 8 + (h * 26.0) as i32;
                 let sand_level = 12;
+                let desert = desert_field(x, z) > DESERT_THRESHOLD;
                 for y in 0..height {
                     let b = if y == height - 1 {
-                        if height <= sand_level + 1 { Block::Sand } else if height >= SNOW_LINE_Y { Block::Snow } else { Block::Grass }
+                        if height <= sand_level + 1 { Block::Sand } else if height >= SNOW_LINE_Y { Block::Snow } else if desert { Block::Sand } else { Block::Grass }
                     } else if y >= height - 4 {
                         if height <= sand_level + 1 { Block::Sand } else { Block::Dirt }
                     } else {
@@ -140,7 +148,7 @@ impl World {
                     };
                     blocks[Self::idx(x, y, z)] = b;
                 }
-                if height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
+                if !desert && height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
                     if hash2(x * 3 + 11, z * 5 + 7) < 0.25 {
                         // Pine: tall thin trunk of Planks with stacked cone of Leaves
                         let trunk_h = 7;
@@ -721,6 +729,18 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desert_field_in_unit_range() {
+        for i in 0..64 {
+            for j in 0..64 {
+                let x = (i * 4) as i32;
+                let z = (j * 4) as i32;
+                let v = desert_field(x, z);
+                assert!((0.0..=1.0).contains(&v), "desert_field({}, {}) = {}", x, z, v);
+            }
+        }
+    }
 
     #[test]
     fn world_generates_terrain() {
