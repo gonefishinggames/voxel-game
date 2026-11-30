@@ -132,21 +132,46 @@ impl World {
                     blocks[Self::idx(x, y, z)] = b;
                 }
                 if height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
-                    let trunk_h = 4 + (hash2(x, z) * 3.0) as i32;
-                    for t in 1..=trunk_h {
-                        let y = height + t - 1;
-                        if y < WORLD_H { blocks[Self::idx(x, y, z)] = Block::Wood; }
-                    }
-                    let top = height + trunk_h;
-                    for dy in -1..=1 {
-                        for dx in -2..=2 {
-                            for dz in -2..=2 {
-                                let (lx, ly, lz) = (x + dx, top + dy, z + dz);
-                                if Self::in_bounds(lx, ly, lz) && ly < WORLD_H {
-                                    let dist = (dx * dx + dz * dz) as f32;
-                                    if dist <= 4.0 && !(dx == 0 && dz == 0 && dy == -1) {
+                    if hash2(x * 3 + 11, z * 5 + 7) < 0.25 {
+                        // Pine: tall thin trunk of Planks with stacked cone of Leaves
+                        let trunk_h = 7;
+                        for t in 1..=trunk_h {
+                            let y = height + t - 1;
+                            if y < WORLD_H { blocks[Self::idx(x, y, z)] = Block::Planks; }
+                        }
+                        let top = height + trunk_h;
+                        for layer in 0..3 {
+                            let width = 3 + layer; // 3 wide at top, widening to 5 below
+                            let lo = -(width / 2);
+                            let hi = width - 1 - width / 2;
+                            let ly = top - layer;
+                            for dx in lo..=hi {
+                                for dz in lo..=hi {
+                                    let (lx, lz) = (x + dx, z + dz);
+                                    if Self::in_bounds(lx, ly, lz) {
                                         let cur = blocks[Self::idx(lx, ly, lz)];
                                         if cur == Block::Air { blocks[Self::idx(lx, ly, lz)] = Block::Leaves; }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        let trunk_h = 4 + (hash2(x, z) * 3.0) as i32;
+                        for t in 1..=trunk_h {
+                            let y = height + t - 1;
+                            if y < WORLD_H { blocks[Self::idx(x, y, z)] = Block::Wood; }
+                        }
+                        let top = height + trunk_h;
+                        for dy in -1..=1 {
+                            for dx in -2..=2 {
+                                for dz in -2..=2 {
+                                    let (lx, ly, lz) = (x + dx, top + dy, z + dz);
+                                    if Self::in_bounds(lx, ly, lz) && ly < WORLD_H {
+                                        let dist = (dx * dx + dz * dz) as f32;
+                                        if dist <= 4.0 && !(dx == 0 && dz == 0 && dy == -1) {
+                                            let cur = blocks[Self::idx(lx, ly, lz)];
+                                            if cur == Block::Air { blocks[Self::idx(lx, ly, lz)] = Block::Leaves; }
+                                        }
                                     }
                                 }
                             }
