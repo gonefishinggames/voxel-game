@@ -2,7 +2,7 @@
 
 ## Next
 - Perf: frame time unmeasured. Needs Xvfb (sudo install, owner runs it), then capture `startup:` line and frame time.
-- Features for demo: flowing water (still water landed), more biome variety (desert landed), then polish.
+- Features for demo: full water flow (only still water + one-step fill on break, 8ca100d, landed), more biome variety (desert landed), then polish.
 - Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
 
 ## Decisions waiting
