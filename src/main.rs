@@ -447,9 +447,14 @@ fn conf() -> Conf {
 
 fn main() {
     macroquad::Window::from_config(conf(), async {
+    let t_gen = std::time::Instant::now();
     let mut world = World::generate();
+    let gen_ms = t_gen.elapsed().as_secs_f64() * 1000.0;
     let mut player = Player::new(&world);
+    let t_mesh = std::time::Instant::now();
     let mut chunks = Chunks::new(&world);
+    let mesh_ms = t_mesh.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("startup: generate {:.1} ms, mesh {:.1} ms, chunks {}", gen_ms, mesh_ms, CHUNKS_X * CHUNKS_Y * CHUNKS_Z);
     let palette: Vec<(Block, &str)> = vec![
         (Block::Grass, "Grass"), (Block::Dirt, "Dirt"), (Block::Stone, "Stone"),
         (Block::Sand, "Sand"), (Block::Wood, "Wood"), (Block::Leaves, "Leaves"),
