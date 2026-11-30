@@ -18,9 +18,10 @@ const SPRINT_MULTIPLIER: f32 = 1.6;
 const JUMP_SPEED: f32 = 8.5;
 const WORLD_SAVE_PATH: &str = "world.save";
 const SNOW_LINE_Y: i32 = 32;
+const SEA_LEVEL_Y: i32 = 12;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow }
+enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water }
 
 impl Block {
     fn color(self) -> Color {
@@ -37,15 +38,16 @@ impl Block {
             Block::Glass => Color::new(0.75, 0.88, 0.92, 0.45),
             Block::Lava => Color::new(0.95, 0.42, 0.08, 1.0),
             Block::Snow => Color::new(0.95, 0.97, 1.0, 1.0),
+            Block::Water => Color::new(0.2, 0.45, 0.9, 0.55),
         }
     }
-    fn solid(self) -> bool { self != Block::Air }
+    fn solid(self) -> bool { self != Block::Air && self != Block::Water }
     fn id(self) -> usize { self as usize }
     fn from_id(id: u8) -> Option<Block> {
         Some(match id {
             0 => Block::Air, 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone,
             4 => Block::Sand, 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks,
-            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow,
+            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water,
             _ => return None,
         })
     }
@@ -182,6 +184,15 @@ impl World {
                 }
             }
         }
+        for x in 0..WORLD_W {
+            for z in 0..WORLD_D {
+                for y in 0..=SEA_LEVEL_Y {
+                    if blocks[Self::idx(x, y, z)] == Block::Air {
+                        blocks[Self::idx(x, y, z)] = Block::Water;
+                    }
+                }
+            }
+        }
         World { blocks }
     }
 }
@@ -227,7 +238,12 @@ fn greedy_mesh(get: &dyn Fn(i32, i32, i32) -> Block, nx: usize, ny: usize, nz: u
                 };
                 let block = get(i, j, k);
                 let neighbor = get(ni, nj, nk);
-                if block.solid() && !neighbor.solid() {
+                let emit = if block == Block::Water {
+                    neighbor != Block::Water && !neighbor.solid()
+                } else {
+                    block.solid() && !neighbor.solid()
+                };
+                if emit {
                     exposed[a][b] = block;
                 }
             }
@@ -317,12 +333,12 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
     let ny = (WORLD_H - y0).min(CHUNK) / scale;
     let nz = (WORLD_D - z0).min(CHUNK) / scale;
     let get = |i: i32, j: i32, k: i32| -> Block {
-        let mut counts = [0u32; 10];
+        let mut counts = [0u32; 13];
         for dz in 0..scale {
             for dy in 0..scale {
                 for dx in 0..scale {
                     let b = world.get(x0 + i * scale + dx, y0 + j * scale + dy, z0 + k * scale + dz);
-                    if b.solid() { counts[b.id()] += 1; }
+                    if b.solid() || b == Block::Water { counts[b.id()] += 1; }
                 }
             }
         }
@@ -332,7 +348,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
             if n > best_n { best_n = n; best = match id {
                 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone, 4 => Block::Sand,
                 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks, 8 => Block::Brick,
-                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, _ => Block::Air,
+                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, _ => Block::Air,
             }; }
         }
         best
@@ -514,7 +530,7 @@ fn main() {
         (Block::Sand, "Sand"), (Block::Wood, "Wood"), (Block::Leaves, "Leaves"),
         (Block::Planks, "Planks"),
         (Block::Brick, "Brick"), (Block::Glass, "Glass"),
-        (Block::Lava, "Lava"), (Block::Snow, "Snow"),
+        (Block::Lava, "Lava"), (Block::Snow, "Snow"), (Block::Water, "Water"),
     ];
     let mut selected_idx = 0usize;
     let mut camera = Camera3D::default();
@@ -752,6 +768,7 @@ mod tests {
     fn lava_from_id_roundtrip() {
         assert_eq!(Block::from_id(Block::Lava.id() as u8), Some(Block::Lava));
         assert_eq!(Block::from_id(Block::Snow.id() as u8), Some(Block::Snow));
+        assert_eq!(Block::from_id(Block::Water.id() as u8), Some(Block::Water));
     }
 
     #[test]
