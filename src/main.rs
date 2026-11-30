@@ -1,0 +1,669 @@
+use macroquad::prelude::*;
+
+// ---- Large world config ----
+const WORLD_W: i32 = 256;
+const WORLD_H: i32 = 64;
+const WORLD_D: i32 = 256;
+const CHUNK: i32 = 16;
+const CHUNKS_X: i32 = WORLD_W / CHUNK;
+const CHUNKS_Y: i32 = WORLD_H / CHUNK;
+const CHUNKS_Z: i32 = WORLD_D / CHUNK;
+const VIEW_DIST: i32 = 6;
+const RENDER_DIST: f32 = 200.0;
+const LOD_NEAR: f32 = 40.0;
+const LOD_MID: f32 = 95.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass }
+
+impl Block {
+    fn color(self) -> Color {
+        match self {
+            Block::Air => Color::new(0.0, 0.0, 0.0, 0.0),
+            Block::Grass => Color::new(0.30, 0.62, 0.25, 1.0),
+            Block::Dirt => Color::new(0.55, 0.38, 0.22, 1.0),
+            Block::Stone => Color::new(0.45, 0.45, 0.47, 1.0),
+            Block::Sand => Color::new(0.85, 0.78, 0.55, 1.0),
+            Block::Wood => Color::new(0.42, 0.28, 0.14, 1.0),
+            Block::Leaves => Color::new(0.18, 0.45, 0.16, 1.0),
+            Block::Planks => Color::new(0.62, 0.45, 0.25, 1.0),
+            Block::Brick => Color::new(0.55, 0.22, 0.18, 1.0),
+            Block::Glass => Color::new(0.75, 0.88, 0.92, 0.45),
+        }
+    }
+    fn solid(self) -> bool { self != Block::Air }
+    fn id(self) -> usize { self as usize }
+}
+
+fn hash2(x: i32, z: i32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(374761393) ^ (z as u32).wrapping_mul(668265263);
+    h = (h ^ (h >> 13)).wrapping_mul(1274126177);
+    h ^= h >> 16;
+    (h as f32) / (u32::MAX as f32)
+}
+
+fn smooth(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+
+fn value_noise(x: f32, z: f32) -> f32 {
+    let xi = x.floor() as i32;
+    let zi = z.floor() as i32;
+    let xf = x - x.floor();
+    let zf = z - z.floor();
+    let a = hash2(xi, zi);
+    let b = hash2(xi + 1, zi);
+    let c = hash2(xi, zi + 1);
+    let d = hash2(xi + 1, zi + 1);
+    let u = smooth(xf);
+    let v = smooth(zf);
+    a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+fn fbm(x: f32, z: f32) -> f32 {
+    let mut sum = 0.0;
+    let mut amp = 0.5;
+    let mut freq = 1.0;
+    for _ in 0..4 {
+        sum += amp * value_noise(x * freq, z * freq);
+        amp *= 0.5;
+        freq *= 2.1;
+    }
+    sum
+}
+
+struct World {
+    blocks: Vec<Block>,
+}
+
+impl World {
+    fn idx(x: i32, y: i32, z: i32) -> usize {
+        ((y * WORLD_D + z) * WORLD_W + x) as usize
+    }
+    fn in_bounds(x: i32, y: i32, z: i32) -> bool {
+        x >= 0 && x < WORLD_W && y >= 0 && y < WORLD_H && z >= 0 && z < WORLD_D
+    }
+    fn get(&self, x: i32, y: i32, z: i32) -> Block {
+        if !Self::in_bounds(x, y, z) { return Block::Air; }
+        self.blocks[Self::idx(x, y, z)]
+    }
+    fn set(&mut self, x: i32, y: i32, z: i32, b: Block) {
+        if Self::in_bounds(x, y, z) { self.blocks[Self::idx(x, y, z)] = b; }
+    }
+    fn generate() -> Self {
+        let mut blocks = vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize];
+        for x in 0..WORLD_W {
+            for z in 0..WORLD_D {
+                let nx = x as f32 / WORLD_W as f32 * 10.0;
+                let nz = z as f32 / WORLD_D as f32 * 10.0;
+                let h = fbm(nx, nz);
+                let height = 8 + (h * 26.0) as i32;
+                let sand_level = 12;
+                for y in 0..height {
+                    let b = if y == height - 1 {
+                        if height <= sand_level + 1 { Block::Sand } else { Block::Grass }
+                    } else if y >= height - 4 {
+                        if height <= sand_level + 1 { Block::Sand } else { Block::Dirt }
+                    } else {
+                        Block::Stone
+                    };
+                    blocks[Self::idx(x, y, z)] = b;
+                }
+                if height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
+                    let trunk_h = 4 + (hash2(x, z) * 3.0) as i32;
+                    for t in 1..=trunk_h {
+                        let y = height + t - 1;
+                        if y < WORLD_H { blocks[Self::idx(x, y, z)] = Block::Wood; }
+                    }
+                    let top = height + trunk_h;
+                    for dy in -1..=1 {
+                        for dx in -2..=2 {
+                            for dz in -2..=2 {
+                                let (lx, ly, lz) = (x + dx, top + dy, z + dz);
+                                if Self::in_bounds(lx, ly, lz) && ly < WORLD_H {
+                                    let dist = (dx * dx + dz * dz) as f32;
+                                    if dist <= 4.0 && !(dx == 0 && dz == 0 && dy == -1) {
+                                        let cur = blocks[Self::idx(lx, ly, lz)];
+                                        if cur == Block::Air { blocks[Self::idx(lx, ly, lz)] = Block::Leaves; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        World { blocks }
+    }
+}
+
+// ---- Chunk meshing (greedy) ----
+
+fn emit_quad(vertices: &mut Vec<Vertex>, indices: &mut Vec<u16>,
+             p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, color: Color) {
+    let base = vertices.len() as u16;
+    vertices.push(Vertex::new2(p0, vec2(0.0, 0.0), color));
+    vertices.push(Vertex::new2(p1, vec2(1.0, 0.0), color));
+    vertices.push(Vertex::new2(p2, vec2(1.0, 1.0), color));
+    vertices.push(Vertex::new2(p3, vec2(0.0, 1.0), color));
+    indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+}
+
+fn greedy_mesh(get: &dyn Fn(i32, i32, i32) -> Block, nx: usize, ny: usize, nz: usize,
+               origin: Vec3, cell: f32) -> Mesh {
+    let mut vertices: Vec<Vertex> = Vec::new();
+    let mut indices: Vec<u16> = Vec::new();
+
+    for dir in 0..6 {
+        let (na, nb) = match dir {
+            0 | 1 => (ny, nz),
+            2 | 3 => (nx, nz),
+            _ => (nx, ny),
+        };
+        let mut exposed = vec![vec![Block::Air; nb]; na];
+        for a in 0..na {
+            for b in 0..nb {
+                let (i, j, k) = match dir {
+                    0 | 1 => (nx as i32 - 1, a as i32, b as i32),
+                    2 | 3 => (a as i32, ny as i32 - 1, b as i32),
+                    _ => (a as i32, b as i32, nz as i32 - 1),
+                };
+                let (ni, nj, nk) = match dir {
+                    0 => (i + 1, j, k),
+                    1 => (i - 1, j, k),
+                    2 => (i, j + 1, k),
+                    3 => (i, j - 1, k),
+                    4 => (i, j, k + 1),
+                    _ => (i, j, k - 1),
+                };
+                let block = get(i, j, k);
+                let neighbor = get(ni, nj, nk);
+                if block.solid() && !neighbor.solid() {
+                    exposed[a][b] = block;
+                }
+            }
+        }
+        let mut used = vec![vec![false; nb]; na];
+        for a in 0..na {
+            for b in 0..nb {
+                if exposed[a][b] == Block::Air || used[a][b] { continue; }
+                let block = exposed[a][b];
+                let mut w = 1usize;
+                while b + w < nb && exposed[a][b + w] == block && !used[a][b + w] { w += 1; }
+                let mut h = 1usize;
+                'h: while a + h < na {
+                    for db in 0..w {
+                        if exposed[a + h][b + db] != block || used[a + h][b + db] { break 'h; }
+                    }
+                    h += 1;
+                }
+                for da in 0..h {
+                    for db in 0..w { used[a + da][b + db] = true; }
+                }
+                let color = block.color();
+                let (p0, p1, p2, p3) = match dir {
+                    0 => {
+                        let px = origin.x + (nx as f32) * cell;
+                        let py = origin.y + a as f32 * cell;
+                        let pz = origin.z + b as f32 * cell;
+                        (vec3(px, py, pz), vec3(px, py, pz + w as f32 * cell),
+                         vec3(px, py + h as f32 * cell, pz + w as f32 * cell), vec3(px, py + h as f32 * cell, pz))
+                    }
+                    1 => {
+                        let px = origin.x;
+                        let py = origin.y + a as f32 * cell;
+                        let pz = origin.z + b as f32 * cell;
+                        (vec3(px, py, pz), vec3(px, py, pz + w as f32 * cell),
+                         vec3(px, py + h as f32 * cell, pz + w as f32 * cell), vec3(px, py + h as f32 * cell, pz))
+                    }
+                    2 => {
+                        let py = origin.y + (ny as f32) * cell;
+                        let px = origin.x + a as f32 * cell;
+                        let pz = origin.z + b as f32 * cell;
+                        (vec3(px, py, pz), vec3(px + w as f32 * cell, py, pz),
+                         vec3(px + w as f32 * cell, py, pz + h as f32 * cell), vec3(px, py, pz + h as f32 * cell))
+                    }
+                    3 => {
+                        let py = origin.y;
+                        let px = origin.x + a as f32 * cell;
+                        let pz = origin.z + b as f32 * cell;
+                        (vec3(px, py, pz), vec3(px + w as f32 * cell, py, pz),
+                         vec3(px + w as f32 * cell, py, pz + h as f32 * cell), vec3(px, py, pz + h as f32 * cell))
+                    }
+                    4 => {
+                        let pz = origin.z + (nz as f32) * cell;
+                        let px = origin.x + a as f32 * cell;
+                        let py = origin.y + b as f32 * cell;
+                        (vec3(px, py, pz), vec3(px + w as f32 * cell, py, pz),
+                         vec3(px + w as f32 * cell, py + h as f32 * cell, pz), vec3(px, py + h as f32 * cell, pz))
+                    }
+                    _ => {
+                        let pz = origin.z;
+                        let px = origin.x + a as f32 * cell;
+                        let py = origin.y + b as f32 * cell;
+                        (vec3(px, py, pz), vec3(px + w as f32 * cell, py, pz),
+                         vec3(px + w as f32 * cell, py + h as f32 * cell, pz), vec3(px, py + h as f32 * cell, pz))
+                    }
+                };
+                emit_quad(&mut vertices, &mut indices, p0, p1, p2, p3, color);
+            }
+        }
+    }
+
+    Mesh { vertices, indices, texture: None }
+}
+
+fn build_chunk(world: &World, cx: i32, cy: i32, cz: i32) -> Mesh {
+    let x0 = cx * CHUNK; let y0 = cy * CHUNK; let z0 = cz * CHUNK;
+    let nx = (WORLD_W - x0).min(CHUNK) as usize;
+    let ny = (WORLD_H - y0).min(CHUNK) as usize;
+    let nz = (WORLD_D - z0).min(CHUNK) as usize;
+    let get = |i: i32, j: i32, k: i32| world.get(x0 + i, y0 + j, z0 + k);
+    greedy_mesh(&get, nx, ny, nz, vec3(x0 as f32, y0 as f32, z0 as f32), 1.0)
+}
+
+fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh {
+    let x0 = cx * CHUNK; let y0 = cy * CHUNK; let z0 = cz * CHUNK;
+    let nx = (WORLD_W - x0).min(CHUNK) / scale;
+    let ny = (WORLD_H - y0).min(CHUNK) / scale;
+    let nz = (WORLD_D - z0).min(CHUNK) / scale;
+    let get = |i: i32, j: i32, k: i32| -> Block {
+        let mut counts = [0u32; 10];
+        for dz in 0..scale {
+            for dy in 0..scale {
+                for dx in 0..scale {
+                    let b = world.get(x0 + i * scale + dx, y0 + j * scale + dy, z0 + k * scale + dz);
+                    if b.solid() { counts[b.id()] += 1; }
+                }
+            }
+        }
+        let mut best = Block::Air;
+        let mut best_n = 0;
+        for (id, &n) in counts.iter().enumerate() {
+            if n > best_n { best_n = n; best = match id {
+                1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone, 4 => Block::Sand,
+                5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks, 8 => Block::Brick,
+                9 => Block::Glass, _ => Block::Air,
+            }; }
+        }
+        best
+    };
+    greedy_mesh(&get, nx as usize, ny as usize, nz as usize,
+                vec3(x0 as f32, y0 as f32, z0 as f32), scale as f32)
+}
+
+struct Chunks {
+    meshes: Vec<[Mesh; 3]>,
+}
+
+impl Chunks {
+    fn new(world: &World) -> Self {
+        let mut meshes = Vec::new();
+        for cy in 0..CHUNKS_Y {
+            for cz in 0..CHUNKS_Z {
+                for cx in 0..CHUNKS_X {
+                    meshes.push([
+                        build_chunk(world, cx, cy, cz),
+                        build_chunk_lod(world, cx, cy, cz, 2),
+                        build_chunk_lod(world, cx, cy, cz, 4),
+                    ]);
+                }
+            }
+        }
+        Chunks { meshes }
+    }
+    fn idx(cx: i32, cy: i32, cz: i32) -> usize {
+        ((cy * CHUNKS_Z + cz) * CHUNKS_X + cx) as usize
+    }
+    fn rebuild(&mut self, world: &World, cx: i32, cy: i32, cz: i32) {
+        if cx < 0 || cx >= CHUNKS_X || cy < 0 || cy >= CHUNKS_Y || cz < 0 || cz >= CHUNKS_Z { return; }
+        let i = Self::idx(cx, cy, cz);
+        self.meshes[i] = [
+            build_chunk(world, cx, cy, cz),
+            build_chunk_lod(world, cx, cy, cz, 2),
+            build_chunk_lod(world, cx, cy, cz, 4),
+        ];
+    }
+    fn rebuild_around(&mut self, world: &World, x: i32, y: i32, z: i32) {
+        let cx = x / CHUNK; let cy = y / CHUNK; let cz = z / CHUNK;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    self.rebuild(world, cx + dx, cy + dy, cz + dz);
+                }
+            }
+        }
+    }
+}
+
+struct Player {
+    pos: Vec3,
+    vel: Vec3,
+    yaw: f32,
+    pitch: f32,
+    on_ground: bool,
+}
+
+impl Player {
+    fn new(world: &World) -> Self {
+        let cx = WORLD_W / 2;
+        let cz = WORLD_D / 2;
+        let mut y = WORLD_H - 1;
+        while y > 0 && world.get(cx, y, cz) == Block::Air { y -= 1; }
+        Player {
+            pos: vec3(cx as f32 + 0.5, y as f32 + 1.9, cz as f32 + 0.5),
+            vel: vec3(0.0, 0.0, 0.0),
+            yaw: 0.0,
+            pitch: 0.0,
+            on_ground: false,
+        }
+    }
+    fn collides(world: &World, x: f32, y: f32, z: f32) -> bool {
+        let min_x = x - 0.3; let max_x = x + 0.3;
+        let min_y = y - 0.9; let max_y = y + 0.9;
+        let min_z = z - 0.3; let max_z = z + 0.3;
+        let x0 = min_x.floor() as i32; let x1 = max_x.floor() as i32;
+        let y0 = min_y.floor() as i32; let y1 = max_y.floor() as i32;
+        let z0 = min_z.floor() as i32; let z1 = max_z.floor() as i32;
+        for bx in x0..=x1 {
+            for by in y0..=y1 {
+                for bz in z0..=z1 {
+                    if world.get(bx, by, bz).solid() { return true; }
+                }
+            }
+        }
+        false
+    }
+    fn player_overlaps(player: &Player, bx: i32, by: i32, bz: i32) -> bool {
+        let min_x = player.pos.x - 0.3; let max_x = player.pos.x + 0.3;
+        let min_y = player.pos.y - 0.9; let max_y = player.pos.y + 0.9;
+        let min_z = player.pos.z - 0.3; let max_z = player.pos.z + 0.3;
+        (bx as f32 + 1.0 > min_x && (bx as f32) < max_x)
+            && (by as f32 + 1.0 > min_y && (by as f32) < max_y)
+            && (bz as f32 + 1.0 > min_z && (bz as f32) < max_z)
+    }
+}
+
+fn raycast(world: &World, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<(i32, i32, i32, Vec3)> {
+    let mut x = origin.x.floor() as i32;
+    let mut y = origin.y.floor() as i32;
+    let mut z = origin.z.floor() as i32;
+    let step_x = if dir.x > 0.0 { 1 } else { -1 };
+    let step_y = if dir.y > 0.0 { 1 } else { -1 };
+    let step_z = if dir.z > 0.0 { 1 } else { -1 };
+    let t_delta_x = if dir.x != 0.0 { (1.0 / dir.x).abs() } else { f32::INFINITY };
+    let t_delta_y = if dir.y != 0.0 { (1.0 / dir.y).abs() } else { f32::INFINITY };
+    let t_delta_z = if dir.z != 0.0 { (1.0 / dir.z).abs() } else { f32::INFINITY };
+    let mut t_max_x = if dir.x > 0.0 { (x as f32 + 1.0 - origin.x) / dir.x } else if dir.x < 0.0 { (origin.x - x as f32) / -dir.x } else { f32::INFINITY };
+    let mut t_max_y = if dir.y > 0.0 { (y as f32 + 1.0 - origin.y) / dir.y } else if dir.y < 0.0 { (origin.y - y as f32) / -dir.y } else { f32::INFINITY };
+    let mut t_max_z = if dir.z > 0.0 { (z as f32 + 1.0 - origin.z) / dir.z } else if dir.z < 0.0 { (origin.z - z as f32) / -dir.z } else { f32::INFINITY };
+    let mut face;
+    let mut t = 0.0;
+    loop {
+        if t > max_dist { return None; }
+        if t_max_x < t_max_y && t_max_x < t_max_z {
+            x += step_x; t = t_max_x; t_max_x += t_delta_x; face = vec3(-step_x as f32, 0.0, 0.0);
+        } else if t_max_y < t_max_z {
+            y += step_y; t = t_max_y; t_max_y += t_delta_y; face = vec3(0.0, -step_y as f32, 0.0);
+        } else {
+            z += step_z; t = t_max_z; t_max_z += t_delta_z; face = vec3(0.0, 0.0, -step_z as f32);
+        }
+        if !World::in_bounds(x, y, z) { return None; }
+        if world.get(x, y, z).solid() {
+            return Some((x, y, z, face));
+        }
+    }
+}
+
+fn conf() -> Conf {
+    Conf {
+        window_title: "Voxel Game".to_string(),
+        window_width: 1280,
+        window_height: 720,
+        ..Default::default()
+    }
+}
+
+fn main() {
+    macroquad::Window::from_config(conf(), async {
+    let mut world = World::generate();
+    let mut player = Player::new(&world);
+    let mut chunks = Chunks::new(&world);
+    let palette: Vec<(Block, &str)> = vec![
+        (Block::Grass, "Grass"), (Block::Dirt, "Dirt"), (Block::Stone, "Stone"),
+        (Block::Sand, "Sand"), (Block::Wood, "Wood"), (Block::Leaves, "Leaves"),
+        (Block::Planks, "Planks"),
+        (Block::Brick, "Brick"), (Block::Glass, "Glass"),
+    ];
+    let mut selected_idx = 0usize;
+    let mut camera = Camera3D::default();
+    camera.fovy = 70.0f32.to_radians();
+    camera.z_far = 200.0;
+    camera.up = vec3(0.0, 1.0, 0.0);
+
+    let mut last_break = 0.0f64;
+    let mut last_place = 0.0f64;
+
+    set_cursor_grab(true);
+
+    loop {
+        let dt = get_frame_time().min(0.05);
+        clear_background(Color::new(0.55, 0.75, 0.95, 1.0));
+
+        if is_key_pressed(KeyCode::Escape) || is_quit_requested() { break; }
+        if is_key_pressed(KeyCode::Key1) { selected_idx = 0; }
+        if is_key_pressed(KeyCode::Key2) { selected_idx = 1; }
+        if is_key_pressed(KeyCode::Key3) { selected_idx = 2; }
+        if is_key_pressed(KeyCode::Key4) { selected_idx = 3; }
+        if is_key_pressed(KeyCode::Key5) { selected_idx = 4; }
+        if is_key_pressed(KeyCode::Key6) { selected_idx = 5; }
+        if is_key_pressed(KeyCode::Key7) { selected_idx = 6; }
+        if is_key_pressed(KeyCode::Key8) { selected_idx = 7; }
+        if is_key_pressed(KeyCode::Key9) { selected_idx = 8; }
+        let selected_block = palette[selected_idx].0;
+        let selected_name = palette[selected_idx].1;
+        let selected_color = selected_block.color();
+
+        let md = mouse_delta_position();
+        player.yaw -= md.x * 0.003;
+        player.pitch -= md.y * 0.003;
+        player.pitch = player.pitch.clamp(-1.5, 1.5);
+
+        let forward = vec3(-player.yaw.sin(), 0.0, -player.yaw.cos());
+        let right = vec3(player.yaw.cos(), 0.0, -player.yaw.sin());
+        let mut move_dir = vec3(0.0, 0.0, 0.0);
+        if is_key_down(KeyCode::W) { move_dir += forward; }
+        if is_key_down(KeyCode::S) { move_dir -= forward; }
+        if is_key_down(KeyCode::D) { move_dir += right; }
+        if is_key_down(KeyCode::A) { move_dir -= right; }
+        if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
+        let speed = if is_key_down(KeyCode::LeftShift) { 8.0 } else { 5.0 };
+        player.vel.x = move_dir.x * speed;
+        player.vel.z = move_dir.z * speed;
+        if is_key_down(KeyCode::Space) && player.on_ground {
+            player.vel.y = 8.5;
+            player.on_ground = false;
+        }
+        player.vel.y -= 22.0 * dt;
+
+        let new_pos = player.pos + player.vel * dt;
+        if !Player::collides(&world, new_pos.x, player.pos.y, player.pos.z) { player.pos.x = new_pos.x; }
+        if !Player::collides(&world, player.pos.x, player.pos.y, new_pos.z) { player.pos.z = new_pos.z; }
+        if !Player::collides(&world, player.pos.x, new_pos.y, player.pos.z) {
+            player.pos.y = new_pos.y;
+            player.on_ground = false;
+        } else {
+            if player.vel.y < 0.0 { player.on_ground = true; }
+            player.vel.y = 0.0;
+        }
+        let feet = player.pos.y - 0.9;
+        if Player::collides(&world, player.pos.x, feet - 0.05, player.pos.z) { player.on_ground = true; }
+
+        let eye = player.pos;
+        let dir = vec3(
+            -player.yaw.sin() * player.pitch.cos(),
+            player.pitch.sin(),
+            -player.yaw.cos() * player.pitch.cos(),
+        );
+        camera.position = eye;
+        camera.target = eye + dir;
+        set_camera(&camera);
+
+        let hit = raycast(&world, eye, dir, VIEW_DIST as f32);
+
+        let now = get_time();
+        if is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
+            if let Some((hx, hy, hz, _)) = hit {
+                world.set(hx, hy, hz, Block::Air);
+                chunks.rebuild_around(&world, hx, hy, hz);
+                last_break = now;
+            }
+        }
+        if is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
+            if let Some((hx, hy, hz, face)) = hit {
+                let nx = hx as f32 + 0.5 + face.x;
+                let ny = hy as f32 + 0.5 + face.y;
+                let nz = hz as f32 + 0.5 + face.z;
+                let (px, py, pz) = (nx.floor() as i32, ny.floor() as i32, nz.floor() as i32);
+                if world.get(px, py, pz) == Block::Air && !Player::player_overlaps(&player, px, py, pz) {
+                    world.set(px, py, pz, selected_block);
+                    chunks.rebuild_around(&world, px, py, pz);
+                    last_place = now;
+                }
+            }
+        }
+
+        // render chunks: distance + frustum cull
+        let fwd = dir.normalize();
+        let chunk_radius = CHUNK as f32 * 1.5;
+        for cy in 0..CHUNKS_Y {
+            for cz in 0..CHUNKS_Z {
+                for cx in 0..CHUNKS_X {
+                    let center = vec3(
+                        (cx * CHUNK + CHUNK / 2) as f32,
+                        (cy * CHUNK + CHUNK / 2) as f32,
+                        (cz * CHUNK + CHUNK / 2) as f32,
+                    );
+                    let to = center - eye;
+                    let dist = to.length();
+                    if dist - chunk_radius > RENDER_DIST { continue; }
+                    if to.dot(fwd) < -chunk_radius { continue; }
+                    let level = if dist < LOD_NEAR { 0 } else if dist < LOD_MID { 1 } else { 2 };
+                    let mesh = &chunks.meshes[Chunks::idx(cx, cy, cz)][level];
+                    if mesh.vertices.is_empty() { continue; }
+                    draw_mesh(mesh);
+                }
+            }
+        }
+
+        if let Some((hx, hy, hz, _)) = hit {
+            draw_cube(vec3(hx as f32, hy as f32, hz as f32), vec3(1.02, 1.02, 1.02), None, Color::new(1.0, 1.0, 1.0, 0.25));
+        }
+
+        // 2D HUD
+        set_camera(&Camera2D::default());
+        let (sw, sh) = (screen_width(), screen_height());
+        draw_line(sw / 2.0 - 10.0, sh / 2.0, sw / 2.0 + 10.0, sh / 2.0, 2.0, WHITE);
+        draw_line(sw / 2.0, sh / 2.0 - 10.0, sw / 2.0, sh / 2.0 + 10.0, 2.0, WHITE);
+        draw_rectangle(10.0, sh - 60.0, 220.0, 50.0, Color::new(0.0, 0.0, 0.0, 0.6));
+        draw_rectangle(18.0, sh - 52.0, 34.0, 34.0, selected_color);
+        draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 60.0, sh - 28.0, 20.0, WHITE);
+        draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit", 10.0, 24.0, 16.0, WHITE);
+
+        next_frame().await
+    }
+    set_cursor_grab(false);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn world_generates_terrain() {
+        let w = World::generate();
+        let mut solid = 0;
+        for y in 0..WORLD_H {
+            for x in 0..WORLD_W {
+                for z in 0..WORLD_D {
+                    if w.get(x, y, z).solid() { solid += 1; }
+                }
+            }
+        }
+        assert!(solid > 1000, "expected terrain, got {} solid blocks", solid);
+    }
+
+    #[test]
+    fn raycast_hits_terrain() {
+        let w = World::generate();
+        let cx = WORLD_W / 2;
+        let cz = WORLD_D / 2;
+        let mut top = 0;
+        for y in (0..WORLD_H).rev() {
+            if w.get(cx, y, cz).solid() { top = y; break; }
+        }
+        let origin = vec3(cx as f32 + 0.5, WORLD_H as f32 - 1.0, cz as f32 + 0.5);
+        let hit = raycast(&w, origin, vec3(0.0, -1.0, 0.0), 60.0);
+        assert!(hit.is_some());
+        let (hx, hy, hz, _) = hit.unwrap();
+        assert_eq!(hx, cx);
+        assert_eq!(hz, cz);
+        assert!(hy <= top + 1);
+    }
+
+    #[test]
+    fn player_spawns_above_ground() {
+        let w = World::generate();
+        let p = Player::new(&w);
+        assert!(p.pos.y > 0.0);
+        assert!(!Player::collides(&w, p.pos.x, p.pos.y, p.pos.z));
+    }
+
+    #[test]
+    fn palette_blocks_are_solid() {
+        for b in [Block::Grass, Block::Dirt, Block::Stone, Block::Sand, Block::Wood,
+                  Block::Leaves, Block::Planks, Block::Brick, Block::Glass] {
+            assert!(b.solid());
+        }
+        assert!(!Block::Air.solid());
+    }
+
+    #[test]
+    fn block_set_get() {
+        let mut w = World::generate();
+        w.set(0, 0, 0, Block::Stone);
+        assert_eq!(w.get(0, 0, 0), Block::Stone);
+        w.set(-1, 0, 0, Block::Stone); // out of bounds, no panic
+    }
+
+    #[test]
+    fn chunk_mesh_builds() {
+        let w = World::generate();
+        let mesh = build_chunk(&w, 0, 0, 0);
+        assert!(!mesh.vertices.is_empty());
+        assert!(!mesh.indices.is_empty());
+    }
+
+    #[test]
+    fn chunk_mesh_lod_builds() {
+        let w = World::generate();
+        for scale in [2, 4] {
+            let mesh = build_chunk_lod(&w, 0, 0, 0, scale);
+            assert!(!mesh.vertices.is_empty());
+        }
+    }
+
+    #[test]
+    fn chunk_mesh_rebuild_after_edit() {
+        let mut w = World::generate();
+        let mut chunks = Chunks::new(&w);
+        let cx = WORLD_W / 2; let cz = WORLD_D / 2;
+        let mut top = 0;
+        for y in (0..WORLD_H).rev() {
+            if w.get(cx, y, cz).solid() { top = y; break; }
+        }
+        w.set(cx, top, cz, Block::Air);
+        chunks.rebuild_around(&w, cx, top, cz);
+        let mesh = &chunks.meshes[Chunks::idx(cx / CHUNK, top / CHUNK, cz / CHUNK)][0];
+        assert!(!mesh.vertices.is_empty());
+    }
+}
