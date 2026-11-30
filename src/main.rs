@@ -413,6 +413,11 @@ fn raycast(world: &World, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<(i32
     }
 }
 
+fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
+    if len == 0 { return 0; }
+    ((current as isize + delta) % len as isize + len as isize) as usize % len
+}
+
 fn conf() -> Conf {
     Conf {
         window_title: "Voxel Game".to_string(),
@@ -458,6 +463,10 @@ fn main() {
         if is_key_pressed(KeyCode::Key7) { selected_idx = 6; }
         if is_key_pressed(KeyCode::Key8) { selected_idx = 7; }
         if is_key_pressed(KeyCode::Key9) { selected_idx = 8; }
+        let (_, wheel_y) = mouse_wheel();
+        if wheel_y != 0.0 {
+            selected_idx = cycle_selection(selected_idx, if wheel_y > 0.0 { -1 } else { 1 }, palette.len());
+        }
         let selected_block = palette[selected_idx].0;
         let selected_name = palette[selected_idx].1;
         let selected_color = selected_block.color();
@@ -665,5 +674,14 @@ mod tests {
         chunks.rebuild_around(&w, cx, top, cz);
         let mesh = &chunks.meshes[Chunks::idx(cx / CHUNK, top / CHUNK, cz / CHUNK)][0];
         assert!(!mesh.vertices.is_empty());
+    }
+
+    #[test]
+    fn cycle_selection_wraps() {
+        assert_eq!(cycle_selection(0, -1, 9), 8);
+        assert_eq!(cycle_selection(8, 1, 9), 0);
+        assert_eq!(cycle_selection(3, 2, 9), 5);
+        assert_eq!(cycle_selection(3, -5, 9), 7);
+        assert_eq!(cycle_selection(0, 1, 0), 0);
     }
 }
