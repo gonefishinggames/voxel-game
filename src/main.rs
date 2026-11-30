@@ -58,6 +58,10 @@ fn placement_target_is_free(current: Block) -> bool {
     matches!(current, Block::Air | Block::Water)
 }
 
+fn broken_cell_becomes(above: Block) -> Block {
+    if above == Block::Water { Block::Water } else { Block::Air }
+}
+
 fn hash2(x: i32, z: i32) -> f32 {
     let mut h = (x as u32).wrapping_mul(374761393) ^ (z as u32).wrapping_mul(668265263);
     h = (h ^ (h >> 13)).wrapping_mul(1274126177);
@@ -658,7 +662,8 @@ fn main() {
         let now = get_time();
         if is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
-                world.set(hx, hy, hz, Block::Air);
+                let above = world.get(hx, hy + 1, hz);
+                world.set(hx, hy, hz, broken_cell_becomes(above));
                 chunks.rebuild_around(&world, hx, hy, hz);
                 last_break = now;
             }
@@ -754,6 +759,12 @@ mod tests {
             }
         }
         assert!(solid > 1000, "expected terrain, got {} solid blocks", solid);
+    }
+
+    #[test]
+    fn broken_cell_becomes_water_above() {
+        assert_eq!(broken_cell_becomes(Block::Water), Block::Water);
+        assert_eq!(broken_cell_becomes(Block::Stone), Block::Air);
     }
 
     #[test]
