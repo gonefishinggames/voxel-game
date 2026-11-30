@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use std::time::Instant;
 
 // ---- Large world config ----
 const WORLD_W: i32 = 256;
@@ -21,6 +22,7 @@ const SNOW_LINE_Y: i32 = 32;
 const SEA_LEVEL_Y: i32 = 12;
 const WATER_FLOW_TICK_SECONDS: f32 = 0.25;
 const WATER_FLOW_MAX_CELLS_PER_TICK: usize = 256;
+const PERF_LOG_INTERVAL_SECONDS: f32 = 5.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water }
@@ -62,6 +64,12 @@ fn placement_target_is_free(current: Block) -> bool {
 
 fn broken_cell_becomes(above: Block) -> Block {
     if above == Block::Water { Block::Water } else { Block::Air }
+}
+
+
+fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, water_tick_max_ms: f32) -> String {
+    format!("perf: avg frame {:.2} ms over {} frames, fps {:.1}, chunks drawn {}, water tick max {:.2} ms",
+            avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
 }
 
 fn water_flow_targets(world: &World, max_cells: usize) -> Vec<(i32, i32, i32)> {
@@ -583,6 +591,10 @@ fn main() {
     let mut last_place = 0.0f64;
     let mut elapsed = 0.0f32;
     let mut water_timer = 0.0f32;
+    let mut perf_timer = 0.0f32;
+    let mut perf_frames = 0u32;
+    let mut perf_dt = 0.0f32;
+    let mut perf_water_max_ms = 0.0f32;
 
     set_cursor_grab(true);
 
@@ -590,13 +602,19 @@ fn main() {
         let dt = get_frame_time().min(0.05);
         elapsed += dt;
         water_timer += dt;
+        perf_timer += dt;
+        perf_frames += 1;
+        perf_dt += dt;
         if water_timer >= WATER_FLOW_TICK_SECONDS {
             water_timer -= WATER_FLOW_TICK_SECONDS;
+            let tick_start = Instant::now();
             let targets = water_flow_targets(&world, WATER_FLOW_MAX_CELLS_PER_TICK);
             for (x, y, z) in targets {
                 world.set(x, y, z, Block::Water);
                 chunks.rebuild_around(&world, x, y, z);
             }
+            let tick_ms = tick_start.elapsed().as_secs_f32() * 1000.0;
+            if tick_ms > perf_water_max_ms { perf_water_max_ms = tick_ms; }
         }
         let time_of_day = (elapsed / DAY_LENGTH_SECONDS).rem_euclid(1.0);
         clear_background(sky_color_at_time_of_day(time_of_day));
@@ -757,6 +775,16 @@ fn main() {
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
 
+        if perf_timer >= PERF_LOG_INTERVAL_SECONDS {
+            let avg_ms = if perf_frames > 0 { perf_dt / perf_frames as f32 * 1000.0 } else { 0.0 };
+            let fps = if perf_timer > 0.0 { perf_frames as f32 / perf_timer } else { 0.0 };
+            eprintln!("{}", perf_line(avg_ms, perf_frames, fps, chunks_drawn, perf_water_max_ms));
+            perf_timer = 0.0;
+            perf_frames = 0;
+            perf_dt = 0.0;
+            perf_water_max_ms = 0.0;
+        }
+
         next_frame().await
     }
     set_cursor_grab(false);
@@ -766,6 +794,12 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn perf_line_formats_expected_shape() {
+        let line = perf_line(8.25, 100, 60.0, 42, 1.5);
+        assert_eq!(line, "perf: avg frame 8.25 ms over 100 frames, fps 60.0, chunks drawn 42, water tick max 1.50 ms");
+    }
 
     #[test]
     fn desert_field_in_unit_range() {
