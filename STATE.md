@@ -1,13 +1,12 @@
 # voxel-game STATE
 
 ## Next
-- Perf: measure startup (`startup:` stderr line from main) under a display; needs Xvfb (sudo install, not done).
-- Perf: edit rebuild re-meshes 3x3x3 chunks x 3 LODs; consider LOD0-only for edit neighbourhood.
-- Features: water/transparency, save/load of edits (round 7 in flight, not landed).
+- Perf: frame time unmeasured. Needs Xvfb (sudo install, owner runs it), then capture `startup:` line and frame time.
+- Features for demo: water/lava block, terrain/tree variety, then polish.
 - Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
 
 ## Decisions waiting
-- Install Xvfb (sudo) to capture real frame and startup numbers. Owner to run the sudo command.
+- Install Xvfb (sudo) to measure frame time and startup. Owner to run the sudo command.
 
 ## Blocked
 - None.
@@ -15,5 +14,6 @@
 ## Don't touch
 - Worktrees under ~/.local/state/pifleet/worktrees: pifleet-owned; worker-db1a kept (ignored target/).
 
-## Done (rounds via inkling worker)
-- Mouse-wheel block selection (b2dd375), FPS + chunks-drawn HUD (943b9be), centred aim wireframe (06c0934), day/night sky (db49d01), startup timing log (1555c1e), named speed/jump constants + sprint helper (86e5bbd).
+## Done (inkling rounds)
+- Mouse-wheel block selection (b2dd375), FPS + chunks-drawn HUD (943b9be), centred aim wireframe (06c0934), day/night sky (db49d01), startup timing log (1555c1e), named speed/jump + sprint helper (86e5bbd), F5 save / F9 load (ac784c7), headless bench (1f853fb).
+- Bench (release, headless): generate ~5 ms, Chunks::new ~70 ms, edit rebuild ~1.4 ms. Edit rebuild is not a bottleneck.
