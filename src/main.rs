@@ -229,6 +229,16 @@ impl World {
                     };
                     blocks[Self::idx(x, y, z)] = b;
                 }
+                let surface = if height > 0 { blocks[Self::idx(x, height - 1, z)] } else { Block::Air };
+                if surface == Block::Grass && hash2(x * 5 + 19, z * 11 + 2) > 0.975 {
+                    let outcrop_h = 2 + (hash2(x * 3 + 7, z * 5 + 13) * 3.0) as i32;
+                    for t in 0..outcrop_h {
+                        let y = height + t;
+                        if y < WORLD_H && blocks[Self::idx(x, y, z)] == Block::Air {
+                            blocks[Self::idx(x, y, z)] = Block::Stone;
+                        }
+                    }
+                }
                 if !desert && height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
                     if hash2(x * 3 + 11, z * 5 + 7) < 0.25 {
                         // Pine: tall thin trunk of Planks with stacked cone of Leaves
@@ -888,6 +898,26 @@ mod tests {
             }
         }
         assert!(solid > 1000, "expected terrain, got {} solid blocks", solid);
+    }
+
+    #[test]
+    fn grass_columns_have_stone_outcrops() {
+        let w = World::generate();
+        let mut found = false;
+        for x in 0..WORLD_W {
+            for z in 0..WORLD_D {
+                for y in 0..WORLD_H {
+                    if w.get(x, y, z) == Block::Grass {
+                        for dy in 1..=4 {
+                            if w.get(x, y + dy, z) == Block::Stone { found = true; break; }
+                        }
+                        if found { return; }
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(found, "expected at least one Stone outcrop above a Grass column");
     }
 
     #[test]
