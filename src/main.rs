@@ -53,6 +53,11 @@ impl Block {
     }
 }
 
+
+fn placement_target_is_free(current: Block) -> bool {
+    matches!(current, Block::Air | Block::Water)
+}
+
 fn hash2(x: i32, z: i32) -> f32 {
     let mut h = (x as u32).wrapping_mul(374761393) ^ (z as u32).wrapping_mul(668265263);
     h = (h ^ (h >> 13)).wrapping_mul(1274126177);
@@ -654,7 +659,7 @@ fn main() {
                 let ny = hy as f32 + 0.5 + face.y;
                 let nz = hz as f32 + 0.5 + face.z;
                 let (px, py, pz) = (nx.floor() as i32, ny.floor() as i32, nz.floor() as i32);
-                if world.get(px, py, pz) == Block::Air && !Player::player_overlaps(&player, px, py, pz) {
+                if placement_target_is_free(world.get(px, py, pz)) && !Player::player_overlaps(&player, px, py, pz) {
                     world.set(px, py, pz, selected_block);
                     chunks.rebuild_around(&world, px, py, pz);
                     last_place = now;
@@ -870,5 +875,12 @@ mod tests {
         }
         let avg = total / 20.0;
         println!("bench: generate {:.1} ms, chunks_new {:.1} ms, rebuild_around avg {:.2} ms over 20", gen_ms, chunks_ms, avg);
+    }
+
+    #[test]
+    fn placement_target_is_free_allows_air_and_water() {
+        assert!(placement_target_is_free(Block::Air));
+        assert!(placement_target_is_free(Block::Water));
+        assert!(!placement_target_is_free(Block::Stone));
     }
 }
