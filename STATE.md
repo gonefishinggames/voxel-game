@@ -3,7 +3,7 @@
 ## Next
 - Perf: measure startup (`startup:` stderr line from main) under a display; needs Xvfb (sudo install, not done).
 - Perf: edit rebuild re-meshes 3x3x3 chunks x 3 LODs; consider LOD0-only for edit neighbourhood.
-- Features: water/transparency, jump/sprint polish, save/load of edits.
+- Features: water/transparency, save/load of edits (round 7 in flight, not landed).
 - Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
 
 ## Decisions waiting
