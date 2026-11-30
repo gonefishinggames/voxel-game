@@ -87,6 +87,51 @@ fn water_fall_moves(world: &World, max_moves: usize) -> Vec<(i32, i32, i32)> {
     out
 }
 
+fn water_cells(world: &World) -> Vec<(i32, i32, i32)> {
+    let mut out = Vec::new();
+    for y in 0..WORLD_H {
+        for x in 0..WORLD_W {
+            for z in 0..WORLD_D {
+                if world.get(x, y, z) == Block::Water {
+                    out.push((x, y, z));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn water_fall_moves_from(world: &World, cells: &[(i32, i32, i32)], max_moves: usize) -> Vec<(i32, i32, i32)> {
+    let mut out = Vec::new();
+    for &(x, y, z) in cells {
+        if out.len() >= max_moves { return out; }
+        if y < 1 { continue; }
+        if world.get(x, y - 1, z) != Block::Air { continue; }
+        out.push((x, y, z));
+    }
+    out
+}
+
+fn water_flow_targets_from(world: &World, cells: &[(i32, i32, i32)], max_cells: usize) -> Vec<(i32, i32, i32)> {
+    let mut candidates: Vec<(i32, i32, i32)> = Vec::new();
+    for &(x, y, z) in cells {
+        if y > SEA_LEVEL_Y { continue; }
+        for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let nx = x + dx;
+            let nz = z + dz;
+            if nx < 0 || nx >= WORLD_W || nz < 0 || nz >= WORLD_D { continue; }
+            if world.get(nx, y, nz) != Block::Air { continue; }
+            let below = world.get(nx, y - 1, nz);
+            if !(below.solid() || below == Block::Water) { continue; }
+            candidates.push((nx, y, nz));
+        }
+    }
+    candidates.sort_by_key(|&(x, y, z)| (y, x, z));
+    candidates.dedup();
+    candidates.truncate(max_cells);
+    candidates
+}
+
 fn water_flow_targets(world: &World, max_cells: usize) -> Vec<(i32, i32, i32)> {
     let mut out = Vec::new();
     // Cap spread at sea level: otherwise water floods every open surface forever.
@@ -623,14 +668,20 @@ fn main() {
         if water_timer >= WATER_FLOW_TICK_SECONDS {
             water_timer -= WATER_FLOW_TICK_SECONDS;
             let tick_start = Instant::now();
-            let fall_targets = water_fall_moves(&world, WATER_FLOW_MAX_CELLS_PER_TICK);
-            for (x, y, z) in fall_targets {
+            let water = water_cells(&world);
+            let fall_targets = water_fall_moves_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
+            let fall_set: std::collections::HashSet<(i32, i32, i32)> = fall_targets.iter().copied().collect();
+            for &(x, y, z) in &fall_targets {
                 world.set(x, y - 1, z, Block::Water);
                 world.set(x, y, z, Block::Air);
                 chunks.rebuild_around(&world, x, y - 1, z);
                 chunks.rebuild_around(&world, x, y, z);
             }
-            let targets = water_flow_targets(&world, WATER_FLOW_MAX_CELLS_PER_TICK);
+            let mut water: Vec<(i32, i32, i32)> = water.into_iter().filter(|c| !fall_set.contains(c)).collect();
+            for &(x, y, z) in &fall_targets {
+                water.push((x, y - 1, z));
+            }
+            let targets = water_flow_targets_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
             for (x, y, z) in targets {
                 world.set(x, y, z, Block::Water);
                 chunks.rebuild_around(&world, x, y, z);
@@ -1013,6 +1064,18 @@ mod tests {
         w.set(5, 1, 5, Block::Water);
         let targets = water_flow_targets(&w, 256);
         assert!(targets.contains(&(6, 1, 5)));
+    }
+
+    #[test]
+    fn water_from_list_matches_full_scan_two_cell() {
+        let mut w = World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize] };
+        w.set(5, 0, 5, Block::Stone);
+        w.set(6, 0, 5, Block::Stone);
+        w.set(5, 1, 5, Block::Water);
+        w.set(6, 1, 5, Block::Water);
+        let cells = water_cells(&w);
+        assert_eq!(water_fall_moves_from(&w, &cells, 256), water_fall_moves(&w, 256));
+        assert_eq!(water_flow_targets_from(&w, &cells, 256), water_flow_targets(&w, 256));
     }
 
     #[test]
