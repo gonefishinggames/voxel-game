@@ -454,6 +454,8 @@ impl Player {
     }
 }
 
+fn raycast_hits(block: Block) -> bool { block != Block::Air }
+
 fn raycast(world: &World, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<(i32, i32, i32, Vec3)> {
     let mut x = origin.x.floor() as i32;
     let mut y = origin.y.floor() as i32;
@@ -479,7 +481,7 @@ fn raycast(world: &World, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<(i32
             z += step_z; t = t_max_z; t_max_z += t_delta_z; face = vec3(0.0, 0.0, -step_z as f32);
         }
         if !World::in_bounds(x, y, z) { return None; }
-        if world.get(x, y, z).solid() {
+        if raycast_hits(world.get(x, y, z)) {
             return Some((x, y, z, face));
         }
     }
@@ -732,6 +734,13 @@ mod tests {
             }
         }
         assert!(solid > 1000, "expected terrain, got {} solid blocks", solid);
+    }
+
+    #[test]
+    fn raycast_hits_helper() {
+        assert!(!raycast_hits(Block::Air));
+        assert!(raycast_hits(Block::Water));
+        assert!(raycast_hits(Block::Stone));
     }
 
     #[test]
