@@ -72,6 +72,7 @@ fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, wate
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
 }
 
+#[cfg(test)]
 fn water_cells(world: &World) -> Vec<(i32, i32, i32)> {
     let mut out = Vec::new();
     for y in 0..WORLD_H {
@@ -171,6 +172,7 @@ fn save_bytes_to_voxels(bytes: &[u8]) -> Option<Vec<Block>> {
 
 struct World {
     blocks: Vec<Block>,
+    water_cells: std::collections::HashSet<(i32, i32, i32)>,
 }
 
 impl World {
@@ -185,7 +187,27 @@ impl World {
         self.blocks[Self::idx(x, y, z)]
     }
     fn set(&mut self, x: i32, y: i32, z: i32, b: Block) {
-        if Self::in_bounds(x, y, z) { self.blocks[Self::idx(x, y, z)] = b; }
+        if !Self::in_bounds(x, y, z) { return; }
+        let old = self.blocks[Self::idx(x, y, z)];
+        self.blocks[Self::idx(x, y, z)] = b;
+        if old == Block::Water && b != Block::Water { self.water_cells.remove(&(x, y, z)); }
+        if old != Block::Water && b == Block::Water { self.water_cells.insert((x, y, z)); }
+    }
+    fn rebuild_water_index(&mut self) {
+        self.water_cells.clear();
+        for y in 0..WORLD_H {
+            for x in 0..WORLD_W {
+                for z in 0..WORLD_D {
+                    if self.blocks[Self::idx(x, y, z)] == Block::Water {
+                        self.water_cells.insert((x, y, z));
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(test)]
+    fn empty() -> Self {
+        World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize], water_cells: std::collections::HashSet::new() }
     }
     fn generate() -> Self {
         let mut blocks = vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize];
@@ -265,7 +287,9 @@ impl World {
                 }
             }
         }
-        World { blocks }
+        let mut w = World { blocks, water_cells: std::collections::HashSet::new() };
+        w.rebuild_water_index();
+        w
     }
 }
 
@@ -633,7 +657,7 @@ fn main() {
         if water_timer >= WATER_FLOW_TICK_SECONDS {
             water_timer -= WATER_FLOW_TICK_SECONDS;
             let tick_start = Instant::now();
-            let water = water_cells(&world);
+            let water: Vec<(i32, i32, i32)> = world.water_cells.iter().copied().collect();
             let fall_targets = water_fall_moves_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
             let fall_set: std::collections::HashSet<(i32, i32, i32)> = fall_targets.iter().copied().collect();
             for &(x, y, z) in &fall_targets {
@@ -673,6 +697,7 @@ fn main() {
                         eprintln!("load failed: {} has {} bytes, expected {}", WORLD_SAVE_PATH, bytes.len(), expected);
                     } else if let Some(voxels) = save_bytes_to_voxels(&bytes) {
                         world.blocks = voxels;
+                        world.rebuild_water_index();
                         chunks = Chunks::new(&world);
                         eprintln!("loaded world from {}", WORLD_SAVE_PATH);
                     } else {
@@ -1023,7 +1048,7 @@ mod tests {
 
     #[test]
     fn water_flow_targets_spreads_onto_floor() {
-        let mut w = World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize] };
+        let mut w = World::empty();
         w.set(5, 0, 5, Block::Stone);
         w.set(6, 0, 5, Block::Stone);
         w.set(5, 1, 5, Block::Water);
@@ -1034,7 +1059,7 @@ mod tests {
 
     #[test]
     fn water_from_list_matches_full_scan_two_cell() {
-        let mut w = World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize] };
+        let mut w = World::empty();
         w.set(5, 0, 5, Block::Stone);
         w.set(6, 0, 5, Block::Stone);
         w.set(5, 1, 5, Block::Water);
@@ -1046,7 +1071,7 @@ mod tests {
 
     #[test]
     fn water_fall_moves_returns_water_above_air() {
-        let mut w = World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize] };
+        let mut w = World::empty();
         w.set(5, 1, 5, Block::Water);
         w.set(6, 1, 5, Block::Water);
         w.set(6, 0, 5, Block::Stone);
@@ -1054,6 +1079,21 @@ mod tests {
         let targets = water_fall_moves_from(&w, &cells, 256);
         assert!(targets.contains(&(5, 1, 5)));
         assert!(!targets.contains(&(6, 1, 5)));
+    }
+
+    #[test]
+    fn water_index_matches_full_scan_and_updates_on_set() {
+        let mut w = World::generate();
+        let full = water_cells(&w);
+        let indexed: std::collections::HashSet<(i32, i32, i32)> = w.water_cells.iter().copied().collect();
+        let full_set: std::collections::HashSet<(i32, i32, i32)> = full.into_iter().collect();
+        assert_eq!(indexed, full_set);
+        // set to Water then back to Air
+        let (x, y, z) = (10, 40, 10);
+        w.set(x, y, z, Block::Water);
+        assert!(w.water_cells.contains(&(x, y, z)));
+        w.set(x, y, z, Block::Air);
+        assert!(!w.water_cells.contains(&(x, y, z)));
     }
 
     #[test]
