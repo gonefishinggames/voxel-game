@@ -16,6 +16,7 @@ const DAY_LENGTH_SECONDS: f32 = 120.0;
 const BASE_SPEED: f32 = 5.0;
 const SPRINT_MULTIPLIER: f32 = 1.6;
 const JUMP_SPEED: f32 = 8.5;
+const WORLD_SAVE_PATH: &str = "world.save";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass }
@@ -37,6 +38,14 @@ impl Block {
     }
     fn solid(self) -> bool { self != Block::Air }
     fn id(self) -> usize { self as usize }
+    fn from_id(id: u8) -> Option<Block> {
+        Some(match id {
+            0 => Block::Air, 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone,
+            4 => Block::Sand, 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks,
+            8 => Block::Brick, 9 => Block::Glass,
+            _ => return None,
+        })
+    }
 }
 
 fn hash2(x: i32, z: i32) -> f32 {
@@ -72,6 +81,16 @@ fn fbm(x: f32, z: f32) -> f32 {
         freq *= 2.1;
     }
     sum
+}
+
+fn voxels_to_save_bytes(voxels: &[Block]) -> Vec<u8> {
+    voxels.iter().map(|b| b.id() as u8).collect()
+}
+
+fn save_bytes_to_voxels(bytes: &[u8]) -> Option<Vec<Block>> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for &b in bytes { out.push(Block::from_id(b)?); }
+    Some(out)
 }
 
 struct World {
@@ -487,6 +506,30 @@ fn main() {
         clear_background(sky_color_at_time_of_day(time_of_day));
 
         if is_key_pressed(KeyCode::Escape) || is_quit_requested() { break; }
+        if is_key_pressed(KeyCode::F5) {
+            let bytes = voxels_to_save_bytes(&world.blocks);
+            match std::fs::write(WORLD_SAVE_PATH, &bytes) {
+                Ok(()) => eprintln!("saved world to {} ({} bytes)", WORLD_SAVE_PATH, bytes.len()),
+                Err(e) => eprintln!("save failed: {}", e),
+            }
+        }
+        if is_key_pressed(KeyCode::F9) {
+            match std::fs::read(WORLD_SAVE_PATH) {
+                Ok(bytes) => {
+                    let expected = (WORLD_W * WORLD_H * WORLD_D) as usize;
+                    if bytes.len() != expected {
+                        eprintln!("load failed: {} has {} bytes, expected {}", WORLD_SAVE_PATH, bytes.len(), expected);
+                    } else if let Some(voxels) = save_bytes_to_voxels(&bytes) {
+                        world.blocks = voxels;
+                        chunks = Chunks::new(&world);
+                        eprintln!("loaded world from {}", WORLD_SAVE_PATH);
+                    } else {
+                        eprintln!("load failed: invalid block id in {}", WORLD_SAVE_PATH);
+                    }
+                }
+                Err(e) => eprintln!("load failed: {}", e),
+            }
+        }
         if is_key_pressed(KeyCode::Key1) { selected_idx = 0; }
         if is_key_pressed(KeyCode::Key2) { selected_idx = 1; }
         if is_key_pressed(KeyCode::Key3) { selected_idx = 2; }
@@ -713,6 +756,16 @@ mod tests {
         chunks.rebuild_around(&w, cx, top, cz);
         let mesh = &chunks.meshes[Chunks::idx(cx / CHUNK, top / CHUNK, cz / CHUNK)][0];
         assert!(!mesh.vertices.is_empty());
+    }
+
+    #[test]
+    fn save_round_trip() {
+        let w = World::generate();
+        let bytes = voxels_to_save_bytes(&w.blocks);
+        assert_eq!(bytes.len(), w.blocks.len());
+        let back = save_bytes_to_voxels(&bytes).unwrap();
+        assert_eq!(back, w.blocks);
+        assert!(save_bytes_to_voxels(&[0, 255]).is_none());
     }
 
     #[test]
