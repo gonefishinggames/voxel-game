@@ -72,21 +72,6 @@ fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, wate
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
 }
 
-fn water_fall_moves(world: &World, max_moves: usize) -> Vec<(i32, i32, i32)> {
-    let mut out = Vec::new();
-    for y in 1..WORLD_H {
-        for x in 0..WORLD_W {
-            for z in 0..WORLD_D {
-                if out.len() >= max_moves { return out; }
-                if world.get(x, y, z) != Block::Water { continue; }
-                if world.get(x, y - 1, z) != Block::Air { continue; }
-                out.push((x, y, z));
-            }
-        }
-    }
-    out
-}
-
 fn water_cells(world: &World) -> Vec<(i32, i32, i32)> {
     let mut out = Vec::new();
     for y in 0..WORLD_H {
@@ -130,26 +115,6 @@ fn water_flow_targets_from(world: &World, cells: &[(i32, i32, i32)], max_cells: 
     candidates.dedup();
     candidates.truncate(max_cells);
     candidates
-}
-
-fn water_flow_targets(world: &World, max_cells: usize) -> Vec<(i32, i32, i32)> {
-    let mut out = Vec::new();
-    // Cap spread at sea level: otherwise water floods every open surface forever.
-    for y in 0..=SEA_LEVEL_Y {
-        for x in 0..WORLD_W {
-            for z in 0..WORLD_D {
-                if out.len() >= max_cells { return out; }
-                if world.get(x, y, z) != Block::Air { continue; }
-                let below = world.get(x, y - 1, z);
-                if !(below.solid() || below == Block::Water) { continue; }
-                let has_water = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                    .iter()
-                    .any(|&(dx, dz)| world.get(x + dx, y, z + dz) == Block::Water);
-                if has_water { out.push((x, y, z)); }
-            }
-        }
-    }
-    out
 }
 
 fn hash2(x: i32, z: i32) -> f32 {
@@ -1062,7 +1027,8 @@ mod tests {
         w.set(5, 0, 5, Block::Stone);
         w.set(6, 0, 5, Block::Stone);
         w.set(5, 1, 5, Block::Water);
-        let targets = water_flow_targets(&w, 256);
+        let cells = water_cells(&w);
+        let targets = water_flow_targets_from(&w, &cells, 256);
         assert!(targets.contains(&(6, 1, 5)));
     }
 
@@ -1074,8 +1040,8 @@ mod tests {
         w.set(5, 1, 5, Block::Water);
         w.set(6, 1, 5, Block::Water);
         let cells = water_cells(&w);
-        assert_eq!(water_fall_moves_from(&w, &cells, 256), water_fall_moves(&w, 256));
-        assert_eq!(water_flow_targets_from(&w, &cells, 256), water_flow_targets(&w, 256));
+        assert_eq!(water_fall_moves_from(&w, &cells, 256), Vec::new());
+        assert_eq!(water_flow_targets_from(&w, &cells, 256), Vec::new());
     }
 
     #[test]
@@ -1084,7 +1050,8 @@ mod tests {
         w.set(5, 1, 5, Block::Water);
         w.set(6, 1, 5, Block::Water);
         w.set(6, 0, 5, Block::Stone);
-        let targets = water_fall_moves(&w, 256);
+        let cells = water_cells(&w);
+        let targets = water_fall_moves_from(&w, &cells, 256);
         assert!(targets.contains(&(5, 1, 5)));
         assert!(!targets.contains(&(6, 1, 5)));
     }
