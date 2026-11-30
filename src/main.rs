@@ -17,9 +17,10 @@ const BASE_SPEED: f32 = 5.0;
 const SPRINT_MULTIPLIER: f32 = 1.6;
 const JUMP_SPEED: f32 = 8.5;
 const WORLD_SAVE_PATH: &str = "world.save";
+const SNOW_LINE_Y: i32 = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava }
+enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow }
 
 impl Block {
     fn color(self) -> Color {
@@ -35,6 +36,7 @@ impl Block {
             Block::Brick => Color::new(0.55, 0.22, 0.18, 1.0),
             Block::Glass => Color::new(0.75, 0.88, 0.92, 0.45),
             Block::Lava => Color::new(0.95, 0.42, 0.08, 1.0),
+            Block::Snow => Color::new(0.95, 0.97, 1.0, 1.0),
         }
     }
     fn solid(self) -> bool { self != Block::Air }
@@ -43,7 +45,7 @@ impl Block {
         Some(match id {
             0 => Block::Air, 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone,
             4 => Block::Sand, 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks,
-            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava,
+            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow,
             _ => return None,
         })
     }
@@ -123,7 +125,7 @@ impl World {
                 let sand_level = 12;
                 for y in 0..height {
                     let b = if y == height - 1 {
-                        if height <= sand_level + 1 { Block::Sand } else { Block::Grass }
+                        if height <= sand_level + 1 { Block::Sand } else if height >= SNOW_LINE_Y { Block::Snow } else { Block::Grass }
                     } else if y >= height - 4 {
                         if height <= sand_level + 1 { Block::Sand } else { Block::Dirt }
                     } else {
@@ -330,7 +332,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
             if n > best_n { best_n = n; best = match id {
                 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone, 4 => Block::Sand,
                 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks, 8 => Block::Brick,
-                9 => Block::Glass, 10 => Block::Lava, _ => Block::Air,
+                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, _ => Block::Air,
             }; }
         }
         best
@@ -512,7 +514,7 @@ fn main() {
         (Block::Sand, "Sand"), (Block::Wood, "Wood"), (Block::Leaves, "Leaves"),
         (Block::Planks, "Planks"),
         (Block::Brick, "Brick"), (Block::Glass, "Glass"),
-        (Block::Lava, "Lava"),
+        (Block::Lava, "Lava"), (Block::Snow, "Snow"),
     ];
     let mut selected_idx = 0usize;
     let mut camera = Camera3D::default();
@@ -740,7 +742,7 @@ mod tests {
     #[test]
     fn palette_blocks_are_solid() {
         for b in [Block::Grass, Block::Dirt, Block::Stone, Block::Sand, Block::Wood,
-                  Block::Leaves, Block::Planks, Block::Brick, Block::Glass] {
+                  Block::Leaves, Block::Planks, Block::Brick, Block::Glass, Block::Snow] {
             assert!(b.solid());
         }
         assert!(!Block::Air.solid());
@@ -749,6 +751,7 @@ mod tests {
     #[test]
     fn lava_from_id_roundtrip() {
         assert_eq!(Block::from_id(Block::Lava.id() as u8), Some(Block::Lava));
+        assert_eq!(Block::from_id(Block::Snow.id() as u8), Some(Block::Snow));
     }
 
     #[test]
