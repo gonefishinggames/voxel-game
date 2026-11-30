@@ -19,7 +19,7 @@ const JUMP_SPEED: f32 = 8.5;
 const WORLD_SAVE_PATH: &str = "world.save";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass }
+enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava }
 
 impl Block {
     fn color(self) -> Color {
@@ -34,6 +34,7 @@ impl Block {
             Block::Planks => Color::new(0.62, 0.45, 0.25, 1.0),
             Block::Brick => Color::new(0.55, 0.22, 0.18, 1.0),
             Block::Glass => Color::new(0.75, 0.88, 0.92, 0.45),
+            Block::Lava => Color::new(0.95, 0.42, 0.08, 1.0),
         }
     }
     fn solid(self) -> bool { self != Block::Air }
@@ -42,7 +43,7 @@ impl Block {
         Some(match id {
             0 => Block::Air, 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone,
             4 => Block::Sand, 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks,
-            8 => Block::Brick, 9 => Block::Glass,
+            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava,
             _ => return None,
         })
     }
@@ -304,7 +305,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
             if n > best_n { best_n = n; best = match id {
                 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone, 4 => Block::Sand,
                 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks, 8 => Block::Brick,
-                9 => Block::Glass, _ => Block::Air,
+                9 => Block::Glass, 10 => Block::Lava, _ => Block::Air,
             }; }
         }
         best
@@ -486,6 +487,7 @@ fn main() {
         (Block::Sand, "Sand"), (Block::Wood, "Wood"), (Block::Leaves, "Leaves"),
         (Block::Planks, "Planks"),
         (Block::Brick, "Brick"), (Block::Glass, "Glass"),
+        (Block::Lava, "Lava"),
     ];
     let mut selected_idx = 0usize;
     let mut camera = Camera3D::default();
@@ -539,6 +541,7 @@ fn main() {
         if is_key_pressed(KeyCode::Key7) { selected_idx = 6; }
         if is_key_pressed(KeyCode::Key8) { selected_idx = 7; }
         if is_key_pressed(KeyCode::Key9) { selected_idx = 8; }
+        if is_key_pressed(KeyCode::Key0) { selected_idx = 9; }
         let (_, wheel_y) = mouse_wheel();
         if wheel_y != 0.0 {
             selected_idx = cycle_selection(selected_idx, if wheel_y > 0.0 { -1 } else { 1 }, palette.len());
@@ -716,6 +719,11 @@ mod tests {
             assert!(b.solid());
         }
         assert!(!Block::Air.solid());
+    }
+
+    #[test]
+    fn lava_from_id_roundtrip() {
+        assert_eq!(Block::from_id(Block::Lava.id() as u8), Some(Block::Lava));
     }
 
     #[test]
