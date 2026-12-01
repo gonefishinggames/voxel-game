@@ -1607,7 +1607,7 @@ fn main() {
             let coords_text = format!("x {:.1}  y {:.1}  z {:.1}", player.pos.x, player.pos.y, player.pos.z);
             draw_text(&coords_text, 10.0, sh - 70.0, 16.0, WHITE);
         }
-        if !compact {
+        if !compact && !touch_mode {
             let map_x = sw - 172.0;
             let map_y = 92.0;
             draw_texture_ex(&minimap_texture, map_x, map_y, WHITE, DrawTextureParams { dest_size: Some(vec2(160.0, 160.0)), ..Default::default() });
