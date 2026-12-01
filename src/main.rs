@@ -11,8 +11,6 @@ const CHUNKS_Y: i32 = WORLD_H / CHUNK;
 const CHUNKS_Z: i32 = WORLD_D / CHUNK;
 const VIEW_DIST: i32 = 6;
 const RENDER_DIST: f32 = 200.0;
-const LOD_NEAR: f32 = 40.0;
-const LOD_MID: f32 = 95.0;
 const DAY_LENGTH_SECONDS: f32 = 120.0;
 const BASE_SPEED: f32 = 5.0;
 const SPRINT_MULTIPLIER: f32 = 1.6;
@@ -942,6 +940,12 @@ fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
 
 const RENDER_DISTANCE_PRESETS: [f32; 3] = [100.0, 150.0, 200.0];
 
+fn lod_level_for_distance(distance: f32, render_distance: f32) -> usize {
+    let near = render_distance * 0.2;
+    let mid = render_distance * 0.475;
+    if distance < near { 0 } else if distance < mid { 1 } else { 2 }
+}
+
 fn next_render_distance(current: f32, presets: &[f32]) -> f32 {
     if presets.is_empty() { return current; }
     match presets.iter().position(|&d| d == current) {
@@ -1185,6 +1189,7 @@ fn main() {
     let mut paused = false;
     let mut fullscreen = false;
     let mut render_dist = RENDER_DIST;
+    let mut mobile_view_applied = false;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
     camera.z_far = 200.0;
@@ -1251,6 +1256,11 @@ fn main() {
             selected_idx = i;
         }
         let touch_mode = touch_controls.enabled;
+        if touch_mode && !mobile_view_applied && render_dist == RENDER_DIST {
+            render_dist = 100.0;
+            mobile_view_applied = true;
+            toast = Some(("Mobile view distance: 100".to_string(), TOAST_SECONDS));
+        }
         if let Some((sx, sy)) = sun_screen_position(time_of_day, sw, sh) {
             draw_circle(sx, sy, 30.0, Color::new(1.0, 0.95, 0.5, 1.0));
         }
@@ -1491,7 +1501,7 @@ fn main() {
                     let to = center - eye;
                     let dist = to.length();
                     if !chunk_passes_cull(dist, to.dot(fwd), chunk_radius, render_dist) { continue; }
-                    let level = if dist < LOD_NEAR { 0 } else if dist < LOD_MID { 1 } else { 2 };
+                    let level = lod_level_for_distance(dist, render_dist);
                     let mesh = &chunks.meshes[Chunks::idx(cx, cy, cz)][level];
                     if mesh.vertices.is_empty() { continue; }
                     draw_mesh(mesh);
@@ -1545,7 +1555,7 @@ fn main() {
                 }
             }
             // joystick
-            let jc = touch_layout.joystick_center;
+            let jc = if touch_controls.move_touch_id.is_some() { touch_controls.move_anchor } else { touch_layout.joystick_center };
             let jr = touch_layout.joystick_radius;
             draw_circle(jc.x, jc.y, jr, Color::new(0.0, 0.0, 0.0, 0.35));
             draw_circle_lines(jc.x, jc.y, jr, 2.0, Color::new(1.0, 1.0, 1.0, 0.6));
@@ -1577,15 +1587,15 @@ fn main() {
         let fps_text = format!("FPS: {}", get_fps());
         let chunks_text = format!("chunks drawn: {} / {}   view {}", chunks_drawn, total_chunks, render_dist as i32);
         if compact {
-            draw_text(&fps_text, sw - 10.0 - fps_text.chars().count() as f32 * 14.0 * 0.55, 24.0, 14.0, WHITE);
-            draw_text(&chunks_text, sw - 10.0 - chunks_text.chars().count() as f32 * 14.0 * 0.55, 44.0, 14.0, WHITE);
+            draw_text(&fps_text, sw - 10.0 - fps_text.chars().count() as f32 * 14.0 * 0.55, 62.0, 14.0, WHITE);
+            draw_text(&chunks_text, sw - 10.0 - chunks_text.chars().count() as f32 * 14.0 * 0.55, 80.0, 14.0, WHITE);
         } else {
             draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
             draw_text(&chunks_text, sw - 310.0, 46.0, 16.0, WHITE);
         }
         let clock_text = clock_label(time_of_day);
         if compact {
-            draw_text(&clock_text, sw - 10.0 - clock_text.chars().count() as f32 * 14.0 * 0.55, 64.0, 14.0, WHITE);
+            draw_text(&clock_text, sw - 10.0 - clock_text.chars().count() as f32 * 14.0 * 0.55, 98.0, 14.0, WHITE);
         } else {
             draw_text(&clock_text, sw - 150.0, 68.0, 16.0, WHITE);
         }
@@ -1614,7 +1624,7 @@ fn main() {
             let start_x = sw / 2.0 - (start.chars().count() as f32 * start_size * 0.55) / 2.0;
             draw_text(start, start_x, sh * 0.45, start_size, WHITE);
             let (hint1, hint2) = if touch_mode {
-                ("Joystick move · drag right side to look · buttons break/place/jump", "")
+                ("Joystick move - drag right side to look - buttons break/place/jump", "")
             } else {
                 ("WASD move   Space jump   F fly   Shift sprint", "H controls   F5 save   F9 load   P pause   Esc quit")
             };
@@ -2204,6 +2214,20 @@ mod tests {
         assert_eq!(cycle_selection(3, 2, 9), 5);
         assert_eq!(cycle_selection(3, -5, 9), 7);
         assert_eq!(cycle_selection(0, 1, 0), 0);
+    }
+
+    #[test]
+    fn lod_level_for_distance_scales_with_render_distance() {
+        assert_eq!(lod_level_for_distance(0.0, 200.0), 0);
+        assert_eq!(lod_level_for_distance(39.9, 200.0), 0);
+        assert_eq!(lod_level_for_distance(40.0, 200.0), 1);
+        assert_eq!(lod_level_for_distance(94.9, 200.0), 1);
+        assert_eq!(lod_level_for_distance(95.0, 200.0), 2);
+        assert_eq!(lod_level_for_distance(0.0, 100.0), 0);
+        assert_eq!(lod_level_for_distance(19.9, 100.0), 0);
+        assert_eq!(lod_level_for_distance(20.0, 100.0), 1);
+        assert_eq!(lod_level_for_distance(47.4, 100.0), 1);
+        assert_eq!(lod_level_for_distance(47.5, 100.0), 2);
     }
 
     #[test]

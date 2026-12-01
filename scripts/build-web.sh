@@ -14,7 +14,8 @@ fi
 cargo build --release --target "$TARGET"
 
 mkdir -p web
-cp "target/$TARGET/release/voxel-game.wasm" web/voxel-game.wasm
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+cp "$TARGET_DIR/$TARGET/release/voxel-game.wasm" web/voxel-game.wasm
 
 MINIQUAD_VERSION="$(grep -A1 '^name = "miniquad"' Cargo.lock | grep '^version' | head -1 | cut -d'"' -f2)"
 if [ -z "$MINIQUAD_VERSION" ]; then
