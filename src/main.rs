@@ -25,6 +25,7 @@ const WATER_MOVE_FACTOR: f32 = 0.6;
 const FLY_SPEED: f32 = 12.0;
 const FLY_VERTICAL_SPEED: f32 = 8.0;
 const WORLD_SAVE_PATH: &str = "world.save";
+const WORLD_STATE_PATH: &str = "world.state";
 const SNOW_LINE_Y: i32 = 32;
 const SEA_LEVEL_Y: i32 = 12;
 const WATER_FLOW_TICK_SECONDS: f32 = 0.25;
@@ -961,6 +962,24 @@ fn conf() -> Conf {
     }
 }
 
+fn player_state_text(pos: Vec3, yaw: f32, pitch: f32, time_of_day: f32) -> String {
+    format!("{:.3} {:.3} {:.3} {:.4} {:.4} {:.5}", pos.x, pos.y, pos.z, yaw, pitch, time_of_day)
+}
+
+fn parse_player_state(text: &str) -> Option<(f32, f32, f32, f32, f32, f32)> {
+    let mut parts = text.split_whitespace();
+    let x: f32 = parts.next()?.parse().ok()?;
+    let y: f32 = parts.next()?.parse().ok()?;
+    let z: f32 = parts.next()?.parse().ok()?;
+    let yaw: f32 = parts.next()?.parse().ok()?;
+    let pitch: f32 = parts.next()?.parse().ok()?;
+    let time_of_day: f32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((x, y, z, yaw, pitch, time_of_day))
+}
+
 fn main() {
     macroquad::Window::from_config(conf(), async {
     let t_gen = std::time::Instant::now();
@@ -1066,6 +1085,7 @@ fn main() {
         if is_key_pressed(KeyCode::Escape) || is_quit_requested() { break; }
         if is_key_pressed(KeyCode::F5) {
             let bytes = voxels_to_save_bytes(&world.blocks);
+            let _ = std::fs::write(WORLD_STATE_PATH, player_state_text(player.pos, player.yaw, player.pitch, elapsed / DAY_LENGTH_SECONDS));
             match std::fs::write(WORLD_SAVE_PATH, &bytes) {
                 Ok(()) => {
                     eprintln!("saved world to {} ({} bytes)", WORLD_SAVE_PATH, bytes.len());
@@ -1097,6 +1117,14 @@ fn main() {
                         minimap_texture = Texture2D::from_image(&minimap_image);
                         player = Player::new(&world);
                         water_timer = 0.0;
+                        if let Ok(text) = std::fs::read_to_string(WORLD_STATE_PATH) {
+                            if let Some((x, y, z, yaw, pitch, time_of_day)) = parse_player_state(&text) {
+                                player.pos = vec3(x, y, z);
+                                player.yaw = yaw;
+                                player.pitch = pitch;
+                                elapsed = time_of_day * DAY_LENGTH_SECONDS;
+                            }
+                        }
                         toast = Some(("Loaded world".to_string(), TOAST_SECONDS));
                     } else {
                         eprintln!("load failed: invalid block id in {}", WORLD_SAVE_PATH);
@@ -2008,5 +2036,25 @@ mod tests {
         }
         assert_eq!(w.get(10, 20, 10), Block::Water);
         assert_eq!(w.get(11, 20, 10), Block::Air);
+    }
+
+    #[test]
+    fn player_state_text_round_trips() {
+        let text = player_state_text(vec3(12.5, 30.25, 7.75), 1.25, -0.5, 0.625);
+        let parsed = parse_player_state(&text).unwrap();
+        assert!((parsed.0 - 12.5).abs() < 0.01);
+        assert!((parsed.1 - 30.25).abs() < 0.01);
+        assert!((parsed.2 - 7.75).abs() < 0.01);
+        assert!((parsed.3 - 1.25).abs() < 0.01);
+        assert!((parsed.4 + 0.5).abs() < 0.01);
+        assert!((parsed.5 - 0.625).abs() < 1e-4);
+    }
+
+    #[test]
+    fn parse_player_state_rejects_garbage() {
+        assert!(parse_player_state("").is_none());
+        assert!(parse_player_state("1 2 3 4 5").is_none());
+        assert!(parse_player_state("1 2 3 4 5 6 7").is_none());
+        assert!(parse_player_state("a b c d e f").is_none());
     }
 }

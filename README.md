@@ -38,7 +38,7 @@ cargo run --release
 | F2 | Cycle render distance (100 / 150 / 200) |
 | F11 | Toggle fullscreen |
 | F6 | Save screenshot.png |
-| F5 / F9 | Save / load world |
+| F5 / F9 | Save / load world (blocks, player position, time of day) |
 | Esc | Quit |
 
 ## Test
