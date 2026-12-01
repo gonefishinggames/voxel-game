@@ -100,6 +100,10 @@ fn toast_layout(text_len: usize, sw: f32, sh: f32) -> (f32, f32, f32, f32) {
     (x, y, w, h)
 }
 
+fn start_on_click(left: bool, right: bool) -> bool {
+    left || right
+}
+
 #[cfg(test)]
 fn water_cells(world: &World) -> Vec<(i32, i32, i32)> {
     let mut out = Vec::new();
@@ -739,6 +743,7 @@ fn main() {
     let mut selected_idx = 0usize;
     let mut show_help = false;
     let mut toast: Option<(String, f32)> = None;
+    let mut started = false;
     let mut fly_mode = false;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
@@ -916,10 +921,13 @@ fn main() {
         camera.target = eye + dir;
         set_camera(&camera);
 
+        let was_started = started;
+        if !started && start_on_click(is_mouse_button_pressed(MouseButton::Left), is_mouse_button_pressed(MouseButton::Right)) { started = true; }
+
         let hit = raycast(&world, eye, dir, VIEW_DIST as f32);
 
         let now = get_time();
-        if is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
+        if was_started && is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
                 let above = world.get(hx, hy + 1, hz);
                 world.set(hx, hy, hz, broken_cell_becomes(above));
@@ -927,7 +935,7 @@ fn main() {
                 last_break = now;
             }
         }
-        if is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
+        if was_started && is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
             if let Some((hx, hy, hz, face)) = hit {
                 let nx = hx as f32 + 0.5 + face.x;
                 let ny = hy as f32 + 0.5 + face.y;
@@ -988,6 +996,25 @@ fn main() {
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
 
+        if !started {
+            draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
+            let title = "VOXEL WORLD";
+            let title_size = 48.0;
+            let title_x = sw / 2.0 - (title.chars().count() as f32 * title_size * 0.55) / 2.0;
+            draw_text(title, title_x, sh * 0.32, title_size, WHITE);
+            let start = "Click to start";
+            let start_size = 24.0;
+            let start_x = sw / 2.0 - (start.chars().count() as f32 * start_size * 0.55) / 2.0;
+            draw_text(start, start_x, sh * 0.45, start_size, WHITE);
+            let hint1 = "WASD move   Space jump   F fly   Shift sprint";
+            let hint2 = "H controls   F5 save   F9 load   Esc quit";
+            let hint_size = 18.0;
+            let hint1_x = sw / 2.0 - (hint1.chars().count() as f32 * hint_size * 0.55) / 2.0;
+            let hint2_x = sw / 2.0 - (hint2.chars().count() as f32 * hint_size * 0.55) / 2.0;
+            draw_text(hint1, hint1_x, sh * 0.55, hint_size, WHITE);
+            draw_text(hint2, hint2_x, sh * 0.62, hint_size, WHITE);
+        }
+
         if let Some((ref text, remaining)) = toast {
             let (tx, ty, tw, th) = toast_layout(text.chars().count(), sw, sh);
             draw_rectangle(tx, ty, tw, th, Color::new(0.0, 0.0, 0.0, 0.7));
@@ -1039,6 +1066,14 @@ mod tests {
     fn perf_line_formats_expected_shape() {
         let line = perf_line(8.25, 100, 60.0, 42, 1.5);
         assert_eq!(line, "perf: avg frame 8.25 ms over 100 frames, fps 60.0, chunks drawn 42, water tick max 1.50 ms");
+    }
+
+    #[test]
+    fn start_on_click_either_button() {
+        assert!(start_on_click(true, false));
+        assert!(start_on_click(false, true));
+        assert!(start_on_click(true, true));
+        assert!(!start_on_click(false, false));
     }
 
     #[test]
