@@ -1,23 +1,40 @@
 #!/usr/bin/env node
 // Headless browser smoke test for the voxel game web build.
-// Usage: node scripts/webcheck.mjs [url] [screenshot.png] [--require-no-errors]
+// Usage: node scripts/webcheck.mjs [url] [screenshot.png] [--gpu] [--hold-ms=N] [--width=W] [--height=H] [--require-no-errors]
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, statSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
-const requireNoErrors = args.includes('--require-no-errors');
-const positional = args.filter(a => a !== '--require-no-errors');
+const positional = [];
+let requireNoErrors = false;
+let gpu = false;
+let holdMs = 0;
+let width = 1280;
+let height = 720;
+for (const a of args) {
+  if (a === '--require-no-errors') { requireNoErrors = true; continue; }
+  if (a === '--gpu') { gpu = true; continue; }
+  if (a.startsWith('--hold-ms=')) { holdMs = parseInt(a.slice('--hold-ms='.length), 10) || 0; continue; }
+  if (a.startsWith('--width=')) { width = parseInt(a.slice('--width='.length), 10) || 1280; continue; }
+  if (a.startsWith('--height=')) { height = parseInt(a.slice('--height='.length), 10) || 720; continue; }
+  if (a.startsWith('--')) { console.error('unknown flag:', a); process.exit(1); }
+  positional.push(a);
+}
 const URL_TARGET = positional[0] || 'http://127.0.0.1:8000/';
 const SHOT = positional[1] || '/tmp/webcheck.png';
 
+const gpuFlags = gpu
+  ? ['--enable-gpu', '--use-gl=angle', '--use-angle=gl-egl', '--disable-software-rasterizer']
+  : ['--disable-gpu', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'];
+
 const userDataDir = mkdtempSync(join(tmpdir(), 'webcheck-'));
 const chromium = spawn('chromium', [
-  '--headless=new', '--no-sandbox', '--disable-gpu',
-  '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader',
-  '--remote-debugging-port=9333', '--window-size=1280,720',
+  '--headless=new', '--no-sandbox',
+  ...gpuFlags,
+  '--remote-debugging-port=9333', `--window-size=${width},${height}`,
   `--user-data-dir=${userDataDir}`,
 ], { stdio: 'ignore', detached: true });
 
@@ -46,7 +63,6 @@ function killChromium() {
 const hardTimeout = setTimeout(() => { console.error('hard timeout'); killChromium(); process.exit(1); }, 15000 + 30000);
 
 try {
-  // poll for page target
   let target = null;
   for (let i = 0; i < 100; i++) {
     try {
@@ -106,9 +122,19 @@ try {
   });
   const canvasInfo = canvasRes.result?.value ? JSON.parse(canvasRes.result.value) : null;
 
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 640, y: 360, button: 'left', clickCount: 1 });
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 640, y: 360, button: 'left', clickCount: 1 });
+  const cx = Math.floor(width / 2);
+  const cy = Math.floor(height / 2);
+
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
   await delay(700);
+
+  if (holdMs > 0) {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+    await delay(holdMs);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+    await delay(200);
+  }
 
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
   await delay(1500);
