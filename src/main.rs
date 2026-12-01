@@ -101,10 +101,8 @@ fn underwater_tint(eye_in_water: bool) -> Option<Color> {
     }
 }
 
-#[allow(dead_code)]
 const MINIMAP_SIZE: usize = 128;
 
-#[allow(dead_code)]
 fn minimap_cell_color(world: &World, mx: usize, my: usize) -> Color {
     let x = (mx * (WORLD_W as usize / MINIMAP_SIZE)) as i32;
     let z = (my * (WORLD_D as usize / MINIMAP_SIZE)) as i32;
@@ -761,6 +759,13 @@ fn main() {
     let mut world = World::generate();
     let gen_ms = t_gen.elapsed().as_secs_f64() * 1000.0;
     let mut player = Player::new(&world);
+    let mut minimap_image = Image::gen_image_color(MINIMAP_SIZE as u16, MINIMAP_SIZE as u16, Color::new(0.06, 0.06, 0.12, 1.0));
+    for my in 0..MINIMAP_SIZE {
+        for mx in 0..MINIMAP_SIZE {
+            minimap_image.set_pixel(mx as u32, my as u32, minimap_cell_color(&world, mx, my));
+        }
+    }
+    let minimap_texture = Texture2D::from_image(&minimap_image);
     let t_mesh = std::time::Instant::now();
     let mut chunks = Chunks::new(&world);
     let mesh_ms = t_mesh.elapsed().as_secs_f64() * 1000.0;
@@ -1036,6 +1041,13 @@ fn main() {
         let chunks_text = format!("chunks drawn: {} / {}", chunks_drawn, total_chunks);
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
+        let map_x = sw - 172.0;
+        let map_y = 60.0;
+        draw_texture_ex(&minimap_texture, map_x, map_y, WHITE, DrawTextureParams { dest_size: Some(vec2(160.0, 160.0)), ..Default::default() });
+        draw_rectangle_lines(map_x - 1.0, map_y - 1.0, 162.0, 162.0, 1.0, WHITE);
+        let player_dot_x = map_x + player.pos.x / WORLD_W as f32 * 160.0;
+        let player_dot_z = map_y + player.pos.z / WORLD_D as f32 * 160.0;
+        draw_circle(player_dot_x, player_dot_z, 3.0, RED);
 
         if !started {
             draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
