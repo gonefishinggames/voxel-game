@@ -29,6 +29,7 @@ const SEA_LEVEL_Y: i32 = 12;
 const WATER_FLOW_TICK_SECONDS: f32 = 0.25;
 const WATER_FLOW_MAX_CELLS_PER_TICK: usize = 256;
 const PERF_LOG_INTERVAL_SECONDS: f32 = 5.0;
+const TOAST_SECONDS: f32 = 2.5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus }
@@ -85,6 +86,18 @@ fn underwater_tint(eye_in_water: bool) -> Option<Color> {
 fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, water_tick_max_ms: f32) -> String {
     format!("perf: avg frame {:.2} ms over {} frames, fps {:.1}, chunks drawn {}, water tick max {:.2} ms",
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
+}
+
+fn toast_remaining_after_tick(remaining: f32, dt: f32) -> f32 {
+    (remaining - dt).max(0.0)
+}
+
+fn toast_layout(text_len: usize, sw: f32, sh: f32) -> (f32, f32, f32, f32) {
+    let w = (text_len as f32 * 10.0 + 24.0).min(sw - 20.0);
+    let h = 36.0;
+    let x = sw / 2.0 - w / 2.0;
+    let y = sh - 110.0;
+    (x, y, w, h)
 }
 
 #[cfg(test)]
@@ -715,6 +728,7 @@ fn main() {
     ];
     let mut selected_idx = 0usize;
     let mut show_help = false;
+    let mut toast: Option<(String, f32)> = None;
     let mut fly_mode = false;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
@@ -787,8 +801,14 @@ fn main() {
         if is_key_pressed(KeyCode::F5) {
             let bytes = voxels_to_save_bytes(&world.blocks);
             match std::fs::write(WORLD_SAVE_PATH, &bytes) {
-                Ok(()) => eprintln!("saved world to {} ({} bytes)", WORLD_SAVE_PATH, bytes.len()),
-                Err(e) => eprintln!("save failed: {}", e),
+                Ok(()) => {
+                    eprintln!("saved world to {} ({} bytes)", WORLD_SAVE_PATH, bytes.len());
+                    toast = Some((format!("Saved world ({} bytes)", bytes.len()), TOAST_SECONDS));
+                }
+                Err(e) => {
+                    eprintln!("save failed: {}", e);
+                    toast = Some((format!("Save failed: {}", e), TOAST_SECONDS));
+                }
             }
         }
         if is_key_pressed(KeyCode::F9) {
@@ -797,16 +817,22 @@ fn main() {
                     let expected = (WORLD_W * WORLD_H * WORLD_D) as usize;
                     if bytes.len() != expected {
                         eprintln!("load failed: {} has {} bytes, expected {}", WORLD_SAVE_PATH, bytes.len(), expected);
+                        toast = Some(("Load failed: wrong file size".to_string(), TOAST_SECONDS));
                     } else if let Some(voxels) = save_bytes_to_voxels(&bytes) {
                         world.blocks = voxels;
                         world.rebuild_water_index();
                         chunks = Chunks::new(&world);
                         eprintln!("loaded world from {}", WORLD_SAVE_PATH);
+                        toast = Some(("Loaded world".to_string(), TOAST_SECONDS));
                     } else {
                         eprintln!("load failed: invalid block id in {}", WORLD_SAVE_PATH);
+                        toast = Some(("Load failed: invalid block id".to_string(), TOAST_SECONDS));
                     }
                 }
-                Err(e) => eprintln!("load failed: {}", e),
+                Err(e) => {
+                    eprintln!("load failed: {}", e);
+                    toast = Some((format!("Load failed: {}", e), TOAST_SECONDS));
+                }
             }
         }
         if is_key_pressed(KeyCode::Key1) { selected_idx = 0; }
@@ -952,6 +978,18 @@ fn main() {
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
 
+        if let Some((ref text, remaining)) = toast {
+            let (tx, ty, tw, th) = toast_layout(text.chars().count(), sw, sh);
+            draw_rectangle(tx, ty, tw, th, Color::new(0.0, 0.0, 0.0, 0.7));
+            draw_text(text, tx + 12.0, ty + 24.0, 18.0, WHITE);
+            let new_remaining = toast_remaining_after_tick(remaining, dt);
+            if new_remaining <= 0.0 {
+                toast = None;
+            } else {
+                toast = Some((text.clone(), new_remaining));
+            }
+        }
+
         if show_help {
             let (px, py, pw, ph) = help_panel_layout(sw, sh);
             draw_rectangle(px, py, pw, ph, Color::new(0.0, 0.0, 0.0, 0.8));
@@ -991,6 +1029,21 @@ mod tests {
     fn perf_line_formats_expected_shape() {
         let line = perf_line(8.25, 100, 60.0, 42, 1.5);
         assert_eq!(line, "perf: avg frame 8.25 ms over 100 frames, fps 60.0, chunks drawn 42, water tick max 1.50 ms");
+    }
+
+    #[test]
+    fn toast_remaining_after_tick_decreases_and_clamps() {
+        assert!((toast_remaining_after_tick(2.5, 0.5) - 2.0).abs() < 1e-6);
+        assert_eq!(toast_remaining_after_tick(0.1, 0.5), 0.0);
+    }
+
+    #[test]
+    fn toast_layout_is_centred_and_capped() {
+        let (x, _y, w, _h) = toast_layout(10, 800.0, 600.0);
+        assert!((x + w / 2.0 - 400.0).abs() < 1e-3);
+        assert!(w <= 800.0 - 20.0);
+        let (_x2, _y2, w2, _h2) = toast_layout(200, 800.0, 600.0);
+        assert!(w2 <= 800.0 - 20.0);
     }
 
     #[test]
