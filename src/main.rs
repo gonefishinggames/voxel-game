@@ -17,6 +17,10 @@ const DAY_LENGTH_SECONDS: f32 = 120.0;
 const BASE_SPEED: f32 = 5.0;
 const SPRINT_MULTIPLIER: f32 = 1.6;
 const JUMP_SPEED: f32 = 8.5;
+const WATER_GRAVITY: f32 = -4.0;
+const SWIM_UP_SPEED: f32 = 3.0;
+const WATER_TERMINAL_FALL_SPEED: f32 = -3.0;
+const WATER_MOVE_FACTOR: f32 = 0.6;
 const WORLD_SAVE_PATH: &str = "world.save";
 const SNOW_LINE_Y: i32 = 32;
 const SEA_LEVEL_Y: i32 = 12;
@@ -609,6 +613,16 @@ fn horizontal_speed_for(sprinting: bool) -> f32 {
     if sprinting { BASE_SPEED * SPRINT_MULTIPLIER } else { BASE_SPEED }
 }
 
+fn water_gravity_step(velocity_y: f32, dt: f32, in_water: bool, want_up: bool, on_ground: bool) -> f32 {
+    if in_water {
+        if want_up { return SWIM_UP_SPEED; }
+        (velocity_y + WATER_GRAVITY * dt).max(WATER_TERMINAL_FALL_SPEED)
+    } else {
+        if want_up && on_ground { return JUMP_SPEED; }
+        velocity_y - 22.0 * dt
+    }
+}
+
 fn help_panel_layout(sw: f32, sh: f32) -> (f32, f32, f32, f32) {
     let w = 460.0f32.min(sw - 20.0);
     let h = 300.0f32.min(sh - 20.0);
@@ -756,14 +770,15 @@ fn main() {
         if is_key_down(KeyCode::D) { move_dir += right; }
         if is_key_down(KeyCode::A) { move_dir -= right; }
         if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
-        let speed = horizontal_speed_for(is_key_down(KeyCode::LeftShift));
+        let feet_y = player.pos.y - 0.9;
+        let in_water = world.get(player.pos.x.floor() as i32, feet_y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
+        let mut speed = horizontal_speed_for(is_key_down(KeyCode::LeftShift));
+        if in_water { speed *= WATER_MOVE_FACTOR; }
         player.vel.x = move_dir.x * speed;
         player.vel.z = move_dir.z * speed;
-        if is_key_down(KeyCode::Space) && player.on_ground {
-            player.vel.y = JUMP_SPEED;
-            player.on_ground = false;
-        }
-        player.vel.y -= 22.0 * dt;
+        let want_up = is_key_down(KeyCode::Space);
+        player.vel.y = water_gravity_step(player.vel.y, dt, in_water, want_up, player.on_ground);
+        if want_up && (in_water || player.on_ground) { player.on_ground = false; }
 
         let new_pos = player.pos + player.vel * dt;
         if !Player::collides(&world, new_pos.x, player.pos.y, player.pos.z) { player.pos.x = new_pos.x; }
@@ -1059,6 +1074,16 @@ mod tests {
     fn horizontal_speed_for_sprints() {
         assert_eq!(horizontal_speed_for(false), BASE_SPEED);
         assert!((horizontal_speed_for(true) - BASE_SPEED * SPRINT_MULTIPLIER).abs() < 1e-6);
+    }
+
+    #[test]
+    fn water_gravity_step_in_water_want_up() {
+        assert_eq!(water_gravity_step(0.0, 0.016, true, true, false), 3.0);
+    }
+
+    #[test]
+    fn water_gravity_step_air_jump_on_ground() {
+        assert_eq!(water_gravity_step(0.0, 0.016, false, true, true), JUMP_SPEED);
     }
 
     #[test]
