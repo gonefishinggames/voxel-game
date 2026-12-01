@@ -12,11 +12,13 @@ const positional = [];
 let requireNoErrors = false;
 let gpu = false;
 let holdMs = 0;
+let mobile = false;
 let width = 1280;
 let height = 720;
 for (const a of args) {
   if (a === '--require-no-errors') { requireNoErrors = true; continue; }
   if (a === '--gpu') { gpu = true; continue; }
+  if (a === '--mobile') { mobile = true; continue; }
   if (a.startsWith('--hold-ms=')) { holdMs = parseInt(a.slice('--hold-ms='.length), 10) || 0; continue; }
   if (a.startsWith('--width=')) { width = parseInt(a.slice('--width='.length), 10) || 1280; continue; }
   if (a.startsWith('--height=')) { height = parseInt(a.slice('--height='.length), 10) || 720; continue; }
@@ -110,6 +112,14 @@ try {
   await send('Runtime.enable');
   await send('Log.enable');
 
+  if (mobile) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 3, mobile: true,
+      screenOrientation: { type: 'portraitPrimary', angle: 0 },
+    });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
+
   await send('Page.navigate', { url: URL_TARGET });
   const navDeadline = Date.now() + 15000;
   while (!loadFired && Date.now() < navDeadline) await delay(100);
@@ -122,53 +132,119 @@ try {
   });
   const canvasInfo = canvasRes.result?.value ? JSON.parse(canvasRes.result.value) : null;
 
-  const cx = Math.floor(width / 2);
-  const cy = Math.floor(height / 2);
+  const shots = [];
+  let pointerLock = false;
 
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
-  await delay(700);
-
-  const plRes = await send('Runtime.evaluate', {
-    expression: '(() => { const c = document.querySelector("#glcanvas"); return document.pointerLockElement === c; })()',
-    returnByValue: true,
-  });
-  const pointerLock = !!plRes.result?.value;
-
-  if (holdMs > 0) {
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
-    await delay(holdMs);
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
-    await delay(200);
+  async function captureShot(path) {
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    const bytes = Buffer.from(shot.data, 'base64');
+    writeFileSync(path, bytes);
+    shots.push({ path, bytes: bytes.length });
   }
 
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
-  await delay(1500);
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
-  await delay(500);
+  async function touch(type, x, y, id = 1) {
+    const touchPoints = type === 'touchEnd' ? [] : [{ x, y, id, radiusX: 5, radiusY: 5, force: 1 }];
+    await send('Input.dispatchTouchEvent', { type, touchPoints });
+  }
+
+  if (!mobile) {
+    const cx = Math.floor(width / 2);
+    const cy = Math.floor(height / 2);
+
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+    await delay(700);
+
+    const plRes = await send('Runtime.evaluate', {
+      expression: '(() => { const c = document.querySelector("#glcanvas"); return document.pointerLockElement === c; })()',
+      returnByValue: true,
+    });
+    pointerLock = !!plRes.result?.value;
+
+    if (holdMs > 0) {
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+      await delay(holdMs);
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+      await delay(200);
+    }
+
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
+    await delay(1500);
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
+    await delay(500);
+
+    await captureShot(SHOT);
+  } else {
+    const minDim = Math.min(width, height);
+    const margin = 24;
+    const r = Math.max(48, Math.min(96, minDim * 0.16));
+    const joy = { x: margin + r, y: height - margin - r };
+    const br = Math.max(30, Math.min(56, minDim * 0.10)) * 1.25;
+    const brk = { x: width - margin - br, y: height - margin - br };
+    const place = { x: brk.x - 2.6 * br, y: brk.y };
+    const jump = { x: brk.x, y: brk.y - (br + 0.75 * br + 12) };
+
+    const shotBase = SHOT.replace(/\.[^.]+$/, '');
+
+    // Start tap at screen center
+    await touch('touchStart', Math.floor(width / 2), Math.floor(height / 2));
+    await touch('touchEnd', Math.floor(width / 2), Math.floor(height / 2));
+    await delay(500);
+    await captureShot(`${shotBase}-start.png`);
+
+    // Joystick hold
+    await touch('touchStart', joy.x, joy.y);
+    for (let i = 1; i <= 3; i++) {
+      await touch('touchMove', joy.x, joy.y - r * 0.85 * (i / 3));
+      await delay(100);
+    }
+    await delay(1500);
+    await touch('touchEnd', joy.x, joy.y - r * 0.85);
+    await captureShot(`${shotBase}-move.png`);
+
+    // Look drag
+    const lookX = width * 0.75, lookY = height * 0.42;
+    await touch('touchStart', lookX, lookY);
+    for (let i = 1; i <= 5; i++) {
+      await touch('touchMove', lookX + width * 0.06 * i, lookY);
+      await delay(50);
+    }
+    await touch('touchEnd', lookX + width * 0.06 * 5, lookY);
+    await delay(300);
+    await captureShot(`${shotBase}-look.png`);
+
+    // Break hold
+    await touch('touchStart', brk.x, brk.y);
+    await delay(800);
+    await touch('touchEnd', brk.x, brk.y);
+    await delay(300);
+    await captureShot(`${shotBase}-break.png`);
+  }
 
   const titleRes = await send('Runtime.evaluate', { expression: 'document.title', returnByValue: true });
   const finalTitle = titleRes.result?.value ?? '(none)';
 
-  const shot = await send('Page.captureScreenshot', { format: 'png' });
-  const bytes = Buffer.from(shot.data, 'base64');
-  writeFileSync(SHOT, bytes);
-
   const uniq = [...new Set(consoleErrors)];
   console.log('--- webcheck report ---');
   console.log('url:', URL_TARGET);
+  if (mobile) console.log('mobile: yes');
   console.log('title:', canvasInfo?.title ?? '(none)');
   console.log('final title:', finalTitle);
   console.log('canvas:', canvasInfo ? `${canvasInfo.w}x${canvasInfo.h}` : 'MISSING');
-  console.log('pointerLock:', pointerLock ? 'yes' : 'no');
-  console.log('screenshot:', SHOT, bytes.length, 'bytes');
+  if (!mobile) console.log('pointerLock:', pointerLock ? 'yes' : 'no');
+  for (const s of shots) console.log('screenshot:', s.path, s.bytes, 'bytes');
   console.log('console errors/exceptions (' + uniq.length + '):');
   for (const line of uniq.slice(0, 10)) console.log('  ', line.slice(0, 300));
   for (const line of startupLines.slice(0, 10)) console.log('  ', line.slice(0, 300));
 
-  const ok = loadFired && canvasInfo && bytes.length > 5000;
+  const fpsMatch = finalTitle.match(/(\d+(?:\.\d+)?)\s*fps/i);
+  const fps = fpsMatch ? parseFloat(fpsMatch[1]) : NaN;
+  const allShotsOk = shots.length > 0 && shots.every(s => s.bytes > 5000);
+  const fpsOk = !mobile || fps >= 20;
+  const ok = loadFired && canvasInfo && allShotsOk && fpsOk;
   const hasUncaught = uniq.some(l => /exception|Uncaught/i.test(l));
   if (requireNoErrors && hasUncaught) { console.log('FAIL: --require-no-errors'); exitCode = 2; }
+  else if (mobile && hasUncaught) { console.log('FAIL: uncaught exceptions'); exitCode = 1; }
   else exitCode = ok ? 0 : 1;
 } catch (err) {
   console.error('webcheck error:', err.message);
