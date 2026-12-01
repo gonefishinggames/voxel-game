@@ -127,6 +127,33 @@ fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, wate
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
 }
 
+#[allow(dead_code)]
+fn tone_wav_bytes(frequency_hz: f32, duration_seconds: f32) -> Vec<u8> {
+    let sample_rate: u32 = 22050;
+    let sample_count = (duration_seconds * sample_rate as f32) as u32;
+    let data_len = sample_count * 2;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..sample_count {
+        let t = i as f32 / sample_rate as f32;
+        let envelope = 1.0 - (i as f32 / sample_count as f32);
+        let sample = ((2.0 * std::f32::consts::PI * frequency_hz * t).sin() * envelope * 0.25 * 32767.0) as i16;
+        out.extend_from_slice(&sample.to_le_bytes());
+    }
+    out
+}
+
 fn toast_remaining_after_tick(remaining: f32, dt: f32) -> f32 {
     (remaining - dt).max(0.0)
 }
@@ -1612,5 +1639,17 @@ mod tests {
             assert!((shaded_face_color(base, dir).a - 0.55).abs() < 1e-6);
         }
     }
+
+    #[test]
+    fn tone_wav_has_valid_header_and_length() {
+        let wav = tone_wav_bytes(220.0, 0.09);
+        let sample_count = (0.09 * 22050.0) as u32;
+        assert_eq!(sample_count, 1984);
+        assert_eq!(wav.len(), 44 + 1984 * 2);
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(&wav[8..12], b"WAVE");
+        assert_eq!(&wav[36..40], b"data");
+    }
 }
+
 
