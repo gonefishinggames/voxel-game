@@ -970,6 +970,8 @@ fn main() {
                         eprintln!("loaded world from {}", WORLD_SAVE_PATH);
                         fill_minimap_image(&mut minimap_image, &world);
                         minimap_texture = Texture2D::from_image(&minimap_image);
+                        player = Player::new(&world);
+                        water_timer = 0.0;
                         toast = Some(("Loaded world".to_string(), TOAST_SECONDS));
                     } else {
                         eprintln!("load failed: invalid block id in {}", WORLD_SAVE_PATH);
