@@ -818,10 +818,8 @@ fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     ((current as isize + delta) % len as isize + len as isize) as usize % len
 }
 
-#[allow(dead_code)]
 const RENDER_DISTANCE_PRESETS: [f32; 3] = [100.0, 150.0, 200.0];
 
-#[allow(dead_code)]
 fn next_render_distance(current: f32, presets: &[f32]) -> f32 {
     if presets.is_empty() { return current; }
     match presets.iter().position(|&d| d == current) {
@@ -871,6 +869,7 @@ fn main() {
     let mut started = false;
     let mut fly_mode = false;
     let mut paused = false;
+    let mut render_dist = RENDER_DIST;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
     camera.z_far = 200.0;
@@ -990,6 +989,7 @@ fn main() {
         if is_key_pressed(KeyCode::Key0) { selected_idx = 9; }
         if is_key_pressed(KeyCode::H) { show_help = !show_help; }
         if is_key_pressed(KeyCode::P) { paused = !paused; }
+        if is_key_pressed(KeyCode::F2) { render_dist = next_render_distance(render_dist, &RENDER_DISTANCE_PRESETS); }
         if is_key_pressed(KeyCode::F) { fly_mode = !fly_mode; }
         let (_, wheel_y) = mouse_wheel();
         if wheel_y != 0.0 {
@@ -1114,7 +1114,7 @@ fn main() {
                     );
                     let to = center - eye;
                     let dist = to.length();
-                    if !chunk_passes_cull(dist, to.dot(fwd), chunk_radius, RENDER_DIST) { continue; }
+                    if !chunk_passes_cull(dist, to.dot(fwd), chunk_radius, render_dist) { continue; }
                     let level = if dist < LOD_NEAR { 0 } else if dist < LOD_MID { 1 } else { 2 };
                     let mesh = &chunks.meshes[Chunks::idx(cx, cy, cz)][level];
                     if mesh.vertices.is_empty() { continue; }
@@ -1148,7 +1148,7 @@ fn main() {
         draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 60.0, sh - 28.0, 20.0, WHITE);
         draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit  F fly", 10.0, 24.0, 16.0, WHITE);
         let fps_text = format!("FPS: {}", get_fps());
-        let chunks_text = format!("chunks drawn: {} / {}", chunks_drawn, total_chunks);
+        let chunks_text = format!("chunks drawn: {} / {}   view {}", chunks_drawn, total_chunks, render_dist as i32);
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
         let map_x = sw - 172.0;
@@ -1206,7 +1206,7 @@ fn main() {
                 "WASD - move   Shift - sprint   Space - jump   F - fly",
                 "Left click - break   Right click - place",
                 "1-9,0 - pick block   Middle click - pick looked block",
-                "F5 - save   F9 - load   H - toggle help   P - pause   Esc - quit",
+                "F5 - save   F9 - load   H - toggle help   P - pause   F2 - view dist   Esc - quit",
             ];
             for (i, line) in lines.iter().enumerate() {
                 draw_text(line, px + 20.0, py + 90.0 + i as f32 * 40.0, 18.0, WHITE);
