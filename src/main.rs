@@ -701,6 +701,16 @@ fn sky_color_at_time_of_day(time_of_day_fraction: f32) -> Color {
     )
 }
 
+const CLOUD_COUNT: i32 = 24;
+
+fn cloud_position(index: i32, drift: f32) -> Vec3 {
+    let base_x = hash2(index * 31 + 5, 7) * WORLD_W as f32;
+    let x = (base_x + drift).rem_euclid(WORLD_W as f32);
+    let z = hash2(index * 17 + 3, 11) * WORLD_D as f32;
+    let y = 48.0 + hash2(index * 13 + 9, 17) * 8.0;
+    vec3(x, y, z)
+}
+
 fn sun_screen_position(time_of_day: f32, sw: f32, sh: f32) -> Option<(f32, f32)> {
     let p = (time_of_day - 0.25) / 0.5;
     if !(0.0..=1.0).contains(&p) { return None; }
@@ -1029,6 +1039,12 @@ fn main() {
             }
         }
 
+        let cloud_drift = elapsed * 1.5;
+        for i in 0..CLOUD_COUNT {
+            let p = cloud_position(i, cloud_drift);
+            draw_cube(p, vec3(14.0, 2.0, 10.0), None, Color::new(1.0, 1.0, 1.0, 0.75));
+        }
+
         if let Some((hx, hy, hz, _)) = hit {
             draw_cube_wires(vec3(hx as f32 + 0.5, hy as f32 + 0.5, hz as f32 + 0.5), vec3(1.02, 1.02, 1.02), WHITE);
         }
@@ -1131,6 +1147,18 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloud_positions_in_bounds() {
+        for i in 0..CLOUD_COUNT {
+            for drift in [0.0, 5000.0] {
+                let p = cloud_position(i, drift);
+                assert!(p.x >= 0.0 && p.x < WORLD_W as f32);
+                assert!(p.z >= 0.0 && p.z < WORLD_D as f32);
+                assert!(p.y >= 48.0 && p.y < 56.0);
+            }
+        }
+    }
 
     #[test]
     fn perf_line_formats_expected_shape() {
