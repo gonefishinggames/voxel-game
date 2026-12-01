@@ -258,6 +258,10 @@ fn desert_field(x: i32, z: i32) -> f32 {
     (fbm(x as f32 / 64.0, z as f32 / 64.0) / 0.9375).clamp(0.0, 1.0)
 }
 
+fn near_spawn(x: i32, z: i32) -> bool {
+    (x - WORLD_W / 2).abs() <= 6 && (z - WORLD_D / 2).abs() <= 6
+}
+
 fn cave_carved(x: i32, y: i32, z: i32, surface_height: i32) -> bool {
     if y < SEA_LEVEL_Y + 3 || y > surface_height - 5 {
         return false;
@@ -354,7 +358,7 @@ impl World {
                     }
                 }
                 let surface = if height > 0 { blocks[Self::idx(x, height - 1, z)] } else { Block::Air };
-                if surface == Block::Grass && hash2(x * 5 + 19, z * 11 + 2) > 0.975 {
+                if !near_spawn(x, z) && surface == Block::Grass && hash2(x * 5 + 19, z * 11 + 2) > 0.975 {
                     let outcrop_h = 2 + (hash2(x * 3 + 7, z * 5 + 13) * 3.0) as i32;
                     for t in 0..outcrop_h {
                         let y = height + t;
@@ -378,7 +382,7 @@ impl World {
                         }
                     }
                 }
-                if !desert && height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
+                if !near_spawn(x, z) && !desert && height > sand_level + 2 && hash2(x * 7 + 1, z * 13 + 3) > 0.965 {
                     if hash2(x * 3 + 11, z * 5 + 7) < 0.25 {
                         // Pine: tall thin trunk of Planks with stacked cone of Leaves
                         let trunk_h = 7;
@@ -1333,6 +1337,13 @@ mod tests {
         assert!(fell_out_of_world(vec3(WORLD_W as f32 + 9.0, 30.0, 128.0)));
         assert!(fell_out_of_world(vec3(128.0, 30.0, -9.0)));
         assert!(fell_out_of_world(vec3(128.0, 30.0, WORLD_D as f32 + 9.0)));
+    }
+
+    #[test]
+    fn near_spawn_matches_center_box() {
+        assert!(near_spawn(WORLD_W / 2, WORLD_D / 2));
+        assert!(near_spawn(WORLD_W / 2 + 6, WORLD_D / 2 - 6));
+        assert!(!near_spawn(WORLD_W / 2 + 7, WORLD_D / 2));
     }
 
     #[test]
