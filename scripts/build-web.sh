@@ -16,10 +16,19 @@ cargo build --release --target "$TARGET"
 mkdir -p web
 cp "target/$TARGET/release/voxel-game.wasm" web/voxel-game.wasm
 
-BUNDLE="$(ls -d ~/.cargo/registry/src/*/macroquad-0.4.16/js/mq_js_bundle.js 2>/dev/null | head -1 || true)"
-if [ ! -f web/mq_js_bundle.js ] && [ -n "$BUNDLE" ]; then
-  cp "$BUNDLE" web/mq_js_bundle.js
+MINIQUAD_VERSION="$(grep -A1 '^name = "miniquad"' Cargo.lock | grep '^version' | head -1 | cut -d'"' -f2)"
+if [ -z "$MINIQUAD_VERSION" ]; then
+  echo "Error: could not find miniquad version in Cargo.lock" >&2
+  exit 1
 fi
+
+GL_JS="$(ls -d ~/.cargo/registry/src/*/miniquad-${MINIQUAD_VERSION}/js/gl.js 2>/dev/null | head -1 || true)"
+if [ -z "$GL_JS" ] || [ ! -f "$GL_JS" ]; then
+  echo "Error: miniquad-${MINIQUAD_VERSION}/js/gl.js not found in ~/.cargo/registry/src/*/" >&2
+  echo "Run 'cargo fetch' (or a build) first so the miniquad crate source is downloaded." >&2
+  exit 1
+fi
+cp "$GL_JS" web/mq_js_bundle.js
 
 SIZE="$(stat -c%s web/voxel-game.wasm)"
 echo "Built web/voxel-game.wasm ($SIZE bytes)"

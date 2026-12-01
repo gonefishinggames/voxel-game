@@ -22,6 +22,7 @@
   (function () {
     var canvas = document.getElementById("glcanvas");
     var loading = document.getElementById("loading");
+    function hideLoading() { if (loading) loading.style.display = "none"; }
     function requestLock() {
       if (document.pointerLockElement === canvas) return;
       var req = canvas.requestPointerLock || canvas.mozRequestPointerLock || canvas.webkitRequestPointerLock;
@@ -29,12 +30,30 @@
     }
     canvas.addEventListener("click", function () {
       requestLock();
-      if (loading) loading.style.display = "none";
+      hideLoading();
     });
     document.addEventListener("pointerlockchange", function () {
-      if (document.pointerLockElement === canvas && loading) loading.style.display = "none";
+      if (document.pointerLockElement === canvas) hideLoading();
     });
+
+    // Lightweight telemetry: count rAF callbacks, update title once per second.
+    var frames = 0;
+    var lastTime = performance.now();
+    function tick() {
+      frames++;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    setInterval(function () {
+      var now = performance.now();
+      var fps = Math.round(frames / ((now - lastTime) / 1000));
+      frames = 0;
+      lastTime = now;
+      document.title = "Voxel Game | " + fps + " fps | " + canvas.width + "x" + canvas.height;
+    }, 1000);
+
     load("voxel-game.wasm");
+    setTimeout(hideLoading, 2500);
   })();
 </script>
 </body>

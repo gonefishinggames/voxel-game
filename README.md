@@ -57,5 +57,7 @@ python3 scripts/serve-web.py
 ```
 
 Open http://127.0.0.1:8000 in a browser. Click the canvas to capture the mouse (the game requests pointer lock; browsers deny it without a user gesture, so click first). Esc releases the pointer lock.
+The vendored `web/mq_js_bundle.js` is miniquad's `js/gl.js` (macroquad's own bundle throws a `register_plugin` ReferenceError). To smoke-test the build headlessly: `node scripts/webcheck.mjs http://127.0.0.1:8000/ /tmp/webcheck.png`.
 
 Troubleshooting: if the build fails with "target 'wasm32-unknown-unknown' is not installed", run `rustup target add wasm32-unknown-unknown` and re-run the build.
+
