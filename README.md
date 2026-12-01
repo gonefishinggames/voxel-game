@@ -56,9 +56,18 @@ bash scripts/build-web.sh
 python3 scripts/serve-web.py
 ```
 
-Open http://127.0.0.1:8000 in a browser. Click the canvas to capture the mouse (the game requests pointer lock; browsers deny it without a user gesture, so click first). Esc releases the pointer lock.
-In the browser build, world save/load (F5/F9) and F6 screenshot are disabled (toasts shown); click the canvas to capture the mouse.
-The vendored `web/mq_js_bundle.js` is miniquad's `js/gl.js` (macroquad's own bundle throws a `register_plugin` ReferenceError). To smoke-test the build headlessly: `node scripts/webcheck.mjs http://127.0.0.1:8000/ /tmp/webcheck.png`.
+Open http://127.0.0.1:8000 in a browser and click the canvas to capture the mouse; Esc releases pointer lock. In the browser build, world save/load (F5/F9) and F6 screenshot are disabled (toasts shown).
+
+The vendored `web/mq_js_bundle.js` is miniquad's `js/gl.js` (macroquad's own bundle throws a `register_plugin` ReferenceError); `scripts/build-web.sh` refreshes it from the locked miniquad version.
+
+Headless smoke tests (start the server first):
+
+```sh
+node scripts/webcheck.mjs --gpu --width=1920 --height=1080 http://127.0.0.1:8000/ /tmp/webcheck.png
+node scripts/webcheck-firefox.mjs http://127.0.0.1:8000/ /tmp/webcheck-firefox.png   # needs geckodriver
+```
+
+`webcheck.mjs` drives Chromium over CDP (60 fps on GPU at 1920x937, 24 fps on SwiftShader). The Firefox script falls back to `xvfb-run` because headless Firefox has no WebGL; it renders at ~34 fps in software (WebGL1 fallback).
 
 Troubleshooting: if the build fails with "target 'wasm32-unknown-unknown' is not installed", run `rustup target add wasm32-unknown-unknown` and re-run the build.
 
