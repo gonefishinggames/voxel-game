@@ -1158,7 +1158,6 @@ fn main() {
         }
         let selected_block = palette[selected_idx].0;
         let selected_name = palette[selected_idx].1;
-        let selected_color = selected_block.color();
 
         if !paused {
             let md = mouse_delta_position();
@@ -1312,9 +1311,15 @@ fn main() {
         }
         draw_line(sw / 2.0 - 8.0, sh / 2.0, sw / 2.0 + 8.0, sh / 2.0, 2.0, WHITE);
         draw_line(sw / 2.0, sh / 2.0 - 8.0, sw / 2.0, sh / 2.0 + 8.0, 2.0, WHITE);
-        draw_rectangle(10.0, sh - 60.0, 220.0, 50.0, Color::new(0.0, 0.0, 0.0, 0.6));
-        draw_rectangle(18.0, sh - 52.0, 34.0, 34.0, selected_color);
-        draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 60.0, sh - 28.0, 20.0, WHITE);
+        draw_rectangle(10.0, sh - 56.0, 364.0, 40.0, Color::new(0.0, 0.0, 0.0, 0.6));
+        for (i, (block, _)) in palette.iter().enumerate() {
+            let cell_x = 16.0 + i as f32 * 29.0;
+            draw_rectangle(cell_x, sh - 50.0, 25.0, 28.0, block.color());
+            if i == selected_idx {
+                draw_rectangle_lines(cell_x - 1.0, sh - 51.0, 27.0, 30.0, 2.0, WHITE);
+            }
+        }
+        draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 384.0, sh - 28.0, 20.0, WHITE);
         draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit  F fly", 10.0, 24.0, 16.0, WHITE);
         let fps_text = format!("FPS: {}", get_fps());
         let chunks_text = format!("chunks drawn: {} / {}   view {}", chunks_drawn, total_chunks, render_dist as i32);
