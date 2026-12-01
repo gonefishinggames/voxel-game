@@ -1,3 +1,4 @@
+use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams};
 use macroquad::prelude::*;
 use std::time::Instant;
 
@@ -127,7 +128,6 @@ fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, wate
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
 }
 
-#[allow(dead_code)]
 fn tone_wav_bytes(frequency_hz: f32, duration_seconds: f32) -> Vec<u8> {
     let sample_rate: u32 = 22050;
     let sample_count = (duration_seconds * sample_rate as f32) as u32;
@@ -816,6 +816,8 @@ fn main() {
     let mut minimap_image = Image::gen_image_color(MINIMAP_SIZE as u16, MINIMAP_SIZE as u16, Color::new(0.06, 0.06, 0.12, 1.0));
     fill_minimap_image(&mut minimap_image, &world);
     let mut minimap_texture = Texture2D::from_image(&minimap_image);
+    let break_sound = load_sound_from_bytes(&tone_wav_bytes(200.0, 0.08)).await.ok();
+    let place_sound = load_sound_from_bytes(&tone_wav_bytes(330.0, 0.08)).await.ok();
     let t_mesh = std::time::Instant::now();
     let mut chunks = Chunks::new(&world);
     let mesh_ms = t_mesh.elapsed().as_secs_f64() * 1000.0;
@@ -1031,6 +1033,9 @@ fn main() {
                 world.set(hx, hy, hz, broken_cell_becomes(above, beside_water, hy <= SEA_LEVEL_Y));
                 chunks.rebuild_around(&world, hx, hy, hz);
                 last_break = now;
+                if let Some(sound) = &break_sound {
+                    play_sound(sound, PlaySoundParams { looped: false, volume: 0.4 });
+                }
             }
         }
         if was_started && !paused && is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
@@ -1043,6 +1048,9 @@ fn main() {
                     world.set(px, py, pz, selected_block);
                     chunks.rebuild_around(&world, px, py, pz);
                     last_place = now;
+                    if let Some(sound) = &place_sound {
+                        play_sound(sound, PlaySoundParams { looped: false, volume: 0.4 });
+                    }
                 }
             }
         }
