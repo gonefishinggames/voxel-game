@@ -1,13 +1,12 @@
 # voxel-game STATE
 
 ## Next
-- Browser build playable: `bash scripts/build-web.sh`, `python3 scripts/serve-web.py`, open http://127.0.0.1:8000. Headless check: `node scripts/webcheck.mjs --gpu --width=1920 --height=1080 --hold-ms=800 <url> <shot.png>`. Measured 60 fps at 1920x937 real GPU, 24 fps swiftshader 1280x577, zero console errors; hold-to-break and W movement verified by screenshot.
-- Wasm gaps: F5/F9 save/load and F6 screenshot disabled (toast). Audio silent: macroquad default features are [] (would need "audio" feature + quad-snd JS section). Pointer lock (mouse look) from web/index.html click handler; startup grab skipped on wasm. Headless Chromium and Firefox-xvfb both deny pointer lock, so mouse look still needs one manual check in a normal browser window.
-- `web/mq_js_bundle.js` = miniquad js/gl.js (macroquad's bundled mq_js_bundle.js throws `register_plugin` ReferenceError); build script refreshes it from the locked miniquad version.
-- Desktop perf: ~13-16 ms frame, 64-76 fps at 1280x720 under Xvfb after clouds/caves; water tick max <0.1 ms. Re-measure after render changes.
-- Water: sea fill, falls, side fill on break, bounded multi-level spread (max 5 cells from source). Save/load resets flow distances, so a loaded flooded area can creep 5 more cells per load.
-- Demo polish ideas: water shimmer, ambient occlusion, structures, cloud variety, browser localStorage save.
-- Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
+- Public build: https://gonefishinggames.github.io/voxel-game/ (GitHub Pages from `gh-pages`; `bash scripts/deploy-github-pages.sh` rebuilds and pushes; Pages build ~1 min, CDN cache up to 10 min).
+- Mobile: touch joystick + drag-look + Break/Place/Jump, palette taps, first touch sets view 100; LOD thresholds = 0.2x/0.475x of view distance. Headless phone check: `node scripts/webcheck.mjs --gpu --mobile --width=390 --height=844 <url> <shot.png>`; 60 fps, zero uncaught errors, 4 screenshots. Known console noise: `glBindTexture ... already deleted texture ID 17` (non-fatal, mobile runs only).
+- Real-phone check still pending (headless emulation only). Test iOS Safari + Android Chrome in landscape and portrait.
+- Perf: native bench generate 209 ms, full 3-LOD mesh 1216 ms (`cargo test bench_chunk_mesh_and_edit_rebuild -- --ignored --nocapture`). Startup builds all 3072 meshes in `Chunks::new`; lazy LOD2 is the next big win if phones load slowly.
+- Wasm gaps: F5/F9 save/load and F6 screenshot disabled (toast). Audio silent (macroquad default features []). Pointer lock denied in headless checks; one manual desktop mouse-look check still open.
+- Round workflow: `pifleet spawn --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit -> deploy.
 
 ## Decisions waiting
 - None.
@@ -19,6 +18,9 @@
 - Worktrees under ~/.local/state/pifleet/worktrees: pifleet-owned; some kept because ignored target/ or web/voxel-game.wasm blocked removal.
 - `target/run.log` is a scratch run log; ignored via target/.
 
-## Done (browser rounds, newest last)
-- Scaffolding + serve scripts (d5efdfa), wasm timing/fs gating (e4cc14f), miniquad gl.js loader + thin LTO 755->656 KB + CDP webcheck (4a60aed), F6/pointer-lock wasm gating (0f10dfb), webcheck GPU/flags + favicon (8a52068).
-- Earlier desktop rounds: see `git log`.
+## Done (newest last)
+- Touch controls + mobile HUD, 71 tests (5c9e321).
+- Mobile touch harness in webcheck (9ac2176).
+- Mobile perf pass: view 100, scaled LOD, HUD overlap/joystick fixes (49e38e9); public deploy.
+- README touch + Pages docs (5e3ed7c).
+- Earlier rounds: see `git log`.
