@@ -41,6 +41,8 @@ cargo run --release
 | F5 / F9 | Save / load world (blocks, player position, time of day) |
 | Esc | Quit |
 
+Touch devices get an on-screen mode: drag the left joystick to move, drag the right side of the screen to look, and use the Break / Place / Jump buttons. Tap a palette cell to select a block.
+
 ## Test
 
 ```sh
@@ -56,7 +58,9 @@ bash scripts/build-web.sh
 python3 scripts/serve-web.py
 ```
 
-Open http://127.0.0.1:8000 in a browser and click the canvas to capture the mouse; Esc releases pointer lock. In the browser build, world save/load (F5/F9) and F6 screenshot are disabled (toasts shown).
+Open http://127.0.0.1:8000 in a browser and click the canvas to capture the mouse; Esc releases pointer lock. On phones and tablets the game starts on tap and uses touch controls. In the browser build, world save/load (F5/F9) and F6 screenshot are disabled (toasts shown).
+
+Public build: <https://gonefishinggames.github.io/voxel-game/> (GitHub Pages). Deploy with `bash scripts/deploy-github-pages.sh`.
 
 The vendored `web/mq_js_bundle.js` is miniquad's `js/gl.js` (macroquad's own bundle throws a `register_plugin` ReferenceError); `scripts/build-web.sh` refreshes it from the locked miniquad version.
 
@@ -64,6 +68,7 @@ Headless smoke tests (start the server first):
 
 ```sh
 node scripts/webcheck.mjs --gpu --width=1920 --height=1080 http://127.0.0.1:8000/ /tmp/webcheck.png
+node scripts/webcheck.mjs --gpu --mobile --width=390 --height=844 http://127.0.0.1:8000/ /tmp/webcheck-mobile.png
 node scripts/webcheck-firefox.mjs http://127.0.0.1:8000/ /tmp/webcheck-firefox.png   # needs geckodriver
 ```
 
