@@ -1,9 +1,9 @@
 # voxel-game STATE
 
 ## Next
-- Perf: next target is the 246-chunk draw path; frame time is already ~7 ms under Xvfb (software GL, relative baseline only). Measure again after any render change.
-- Water tick perf: max 0.04 ms under Xvfb (70bde06). Water-position index in World::set replaces the full scan; budget <2 ms met. After caves: frame ~8.2 ms, 121 fps, 286 chunks (software GL; caves add underground faces). Batched rebuild idea was dropped (no gain).
-- Features for demo: full water flow (falls 1b42fe8 and bounded spread a8dfd73 landed; no real sim), more biome variety (desert landed; stone outcrops 2e09c67), then polish.
+- Perf: ~8 ms frame, 121 fps, 286 chunks under Xvfb (software GL, relative only). Remaining known hotspot if ever needed: water tick rebuilds 27 chunks per changed cell (up to ~512 rebuilds on a heavy fall tick).
+- Water: sea fill, falls, bounded sea-level spread, side fill on break. No distance-decayed flow (no real sim); below-sea caves are flooded by the generation fill.
+- Demo polish ideas: water-surface shimmer, ambient occlusion, small structures, more cloud variety.
 - Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
 
 ## Decisions waiting
