@@ -308,6 +308,12 @@ impl World {
                         }
                     }
                 }
+                if !desert && surface == Block::Grass && hash2(x * 23 + 7, z * 29 + 11) > 0.97 {
+                    let y = height;
+                    if y < WORLD_H && blocks[Self::idx(x, y, z)] == Block::Air {
+                        blocks[Self::idx(x, y, z)] = Block::Flower;
+                    }
+                }
                 if desert && surface == Block::Sand && hash2(x * 13 + 5, z * 17 + 9) > 0.96 {
                     let h = 2 + (hash2(x * 19 + 3, z * 23 + 7) * 2.0) as i32;
                     for t in 0..h {
@@ -434,6 +440,8 @@ fn greedy_mesh(get: &dyn Fn(i32, i32, i32) -> Block, nx: usize, ny: usize, nz: u
                 let neighbor = get(ni, nj, nk);
                 let emit = if block == Block::Water {
                     neighbor != Block::Water && !neighbor.solid()
+                } else if block == Block::Flower {
+                    !neighbor.solid()
                 } else {
                     block.solid() && !neighbor.solid()
                 };
@@ -1283,6 +1291,22 @@ mod tests {
             if found { break; }
         }
         assert!(found, "expected at least one Cactus in generated world");
+    }
+
+    #[test]
+    fn generated_world_contains_flower() {
+        let w = World::generate();
+        let mut found = false;
+        for y in 0..WORLD_H {
+            for x in 0..WORLD_W {
+                for z in 0..WORLD_D {
+                    if w.get(x, y, z) == Block::Flower { found = true; break; }
+                }
+                if found { break; }
+            }
+            if found { break; }
+        }
+        assert!(found, "expected at least one Flower in generated world");
     }
 
     #[test]
