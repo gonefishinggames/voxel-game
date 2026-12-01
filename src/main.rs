@@ -258,6 +258,17 @@ fn desert_field(x: i32, z: i32) -> f32 {
     (fbm(x as f32 / 64.0, z as f32 / 64.0) / 0.9375).clamp(0.0, 1.0)
 }
 
+#[allow(dead_code)]
+fn cave_carved(x: i32, y: i32, z: i32, surface_height: i32) -> bool {
+    if y < SEA_LEVEL_Y + 3 || y > surface_height - 5 {
+        return false;
+    }
+    let coarse_x = x.div_euclid(2);
+    let coarse_y = y.div_euclid(2);
+    let coarse_z = z.div_euclid(2);
+    hash2(coarse_x * 31 + coarse_y * 17 + 5, coarse_z * 13 + coarse_y * 7 + 9) > 0.84
+}
+
 fn terrain_height_for(surface_noise: f32, continent_noise: f32) -> i32 {
     let amplitude = 26.0 * (0.4 + 1.2 * continent_noise.clamp(0.0, 1.0));
     (8.0 + surface_noise * amplitude).clamp(1.0, (WORLD_H - 2) as f32) as i32
@@ -1288,6 +1299,27 @@ mod tests {
                 assert!((0.0..=1.0).contains(&v), "desert_field({}, {}) = {}", x, z, v);
             }
         }
+    }
+
+    #[test]
+    fn cave_carved_respects_bands() {
+        assert!(!cave_carved(10, SEA_LEVEL_Y + 2, 10, 40));
+        assert!(!cave_carved(10, 36, 10, 40));
+        let mut found = false;
+        for x in 0..40 {
+            for z in 0..40 {
+                for y in (SEA_LEVEL_Y + 3)..36 {
+                    if cave_carved(x, y, z, 40) {
+                        found = true;
+                        break;
+                    }
+                }
+                if found { break; }
+            }
+            if found { break; }
+        }
+        assert!(found, "expected at least one carved cell in scan");
+        assert_eq!(cave_carved(7, 20, 9, 40), cave_carved(7, 20, 9, 40));
     }
 
     #[test]
