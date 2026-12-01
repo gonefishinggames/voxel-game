@@ -37,6 +37,7 @@ cargo run --release
 | P | Pause |
 | F2 | Cycle render distance (100 / 150 / 200) |
 | F11 | Toggle fullscreen |
+| F6 | Save screenshot.png |
 | F5 / F9 | Save / load world |
 | Esc | Quit |
 

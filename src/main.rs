@@ -961,6 +961,10 @@ fn main() {
                 }
             }
         }
+        if is_key_pressed(KeyCode::F6) {
+            get_screen_data().export_png("screenshot.png");
+            toast = Some(("Saved screenshot.png".to_string(), TOAST_SECONDS));
+        }
         if is_key_pressed(KeyCode::F9) {
             match std::fs::read(WORLD_SAVE_PATH) {
                 Ok(bytes) => {
@@ -1228,11 +1232,10 @@ fn main() {
             draw_rectangle(px, py, pw, ph, Color::new(0.0, 0.0, 0.0, 0.8));
             draw_text("Controls", px + 20.0, py + 40.0, 28.0, WHITE);
             let lines = [
-                "WASD - move   Shift - sprint   Space - jump   F - fly",
-                "Left click - break   Right click - place",
-                "1-9,0 - pick block   Middle click - pick looked block",
-                "F5 - save   F9 - load   H - help   P - pause   F2 - view dist",
-                "F11 - fullscreen   Esc - quit",
+                "WASD move   Shift sprint   Space jump   F fly",
+                "LMB break   RMB place   MMB pick   Wheel cycle",
+                "1-9,0 select   H help   P pause   F2 view   F11 fullscreen",
+                "F5 save   F9 load   F6 screenshot   Esc quit",
             ];
             for (i, line) in lines.iter().enumerate() {
                 draw_text(line, px + 20.0, py + 90.0 + i as f32 * 40.0, 18.0, WHITE);
