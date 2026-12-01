@@ -1010,6 +1010,150 @@ fn parse_player_state(text: &str) -> Option<(f32, f32, f32, f32, f32, f32)> {
     Some((x, y, z, yaw, pitch, time_of_day))
 }
 
+// ---- Touch controls ----
+
+const TOUCH_PALETTE_CELL: f32 = 26.0;
+const TOUCH_PALETTE_GAP: f32 = 3.0;
+const TOUCH_PALETTE_ORIGIN: Vec2 = Vec2::new(10.0, 10.0);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TouchUiLayout {
+    joystick_center: Vec2,
+    joystick_radius: f32,
+    break_center: Vec2,
+    break_radius: f32,
+    place_center: Vec2,
+    place_radius: f32,
+    jump_center: Vec2,
+    jump_radius: f32,
+    palette_origin: Vec2,
+}
+
+fn touch_ui_layout(sw: f32, sh: f32) -> TouchUiLayout {
+    let min_dim = sw.min(sh);
+    let margin = 24.0;
+    let joy_radius = (min_dim * 0.16).clamp(48.0, 96.0);
+    let joystick_center = vec2(margin + joy_radius, sh - margin - joy_radius);
+    let break_radius = (min_dim * 0.10).clamp(30.0, 56.0) * 1.25;
+    let break_center = vec2(sw - margin - break_radius, sh - margin - break_radius);
+    let place_radius = break_radius * 0.75;
+    let place_center = vec2(break_center.x - 2.6 * break_radius, break_center.y);
+    let jump_radius = break_radius * 0.75;
+    let jump_center = vec2(break_center.x, break_center.y - (break_radius + jump_radius + 12.0));
+    TouchUiLayout {
+        joystick_center,
+        joystick_radius: joy_radius,
+        break_center,
+        break_radius,
+        place_center,
+        place_radius,
+        jump_center,
+        jump_radius,
+        palette_origin: TOUCH_PALETTE_ORIGIN,
+    }
+}
+
+fn virtual_joystick_axis(anchor: Vec2, current: Vec2, radius: f32) -> Vec2 {
+    let d = current - anchor;
+    let len = d.length();
+    if len <= radius * 0.15 { return vec2(0.0, 0.0); }
+    let clamped = d.clamp_length_max(radius);
+    let axis = clamped / radius;
+    vec2(axis.x, -axis.y) // y positive = forward (up on screen)
+}
+
+fn circle_hit(position: Vec2, center: Vec2, radius: f32) -> bool {
+    position.distance(center) <= radius
+}
+
+fn palette_cell_at(position: Vec2, origin: Vec2, cell_count: usize) -> Option<usize> {
+    let cell = TOUCH_PALETTE_CELL + TOUCH_PALETTE_GAP;
+    let rel = position - origin;
+    if rel.x < 0.0 || rel.y < 0.0 { return None; }
+    let col = (rel.x / cell).floor() as i32;
+    let row = (rel.y / cell).floor() as i32;
+    if row != 0 || col < 0 || col >= cell_count as i32 { return None; }
+    let cell_rel_x = rel.x - col as f32 * cell;
+    let cell_rel_y = rel.y - row as f32 * cell;
+    if cell_rel_x > TOUCH_PALETTE_CELL || cell_rel_y > TOUCH_PALETTE_CELL { return None; }
+    Some(col as usize)
+}
+
+#[derive(Default)]
+struct TouchControls {
+    enabled: bool,
+    move_touch_id: Option<u64>,
+    move_anchor: Vec2,
+    move_axis: Vec2,
+    look_touch_id: Option<u64>,
+    look_last: Vec2,
+    look_delta: Vec2,
+    break_held: bool,
+    break_touch_id: Option<u64>,
+    place_requested: bool,
+    jump_held: bool,
+    jump_touch_id: Option<u64>,
+}
+
+impl TouchControls {
+    fn update(&mut self, touches: &[Touch], layout: &TouchUiLayout, sw: f32, sh: f32, palette_count: usize) -> Option<usize> {
+        let mut palette_select = None;
+        for t in touches {
+            match t.phase {
+                TouchPhase::Started => {
+                    self.enabled = true;
+                    let pos = t.position;
+                    if circle_hit(pos, layout.break_center, layout.break_radius) {
+                        self.break_held = true;
+                        self.break_touch_id = Some(t.id);
+                    } else if circle_hit(pos, layout.place_center, layout.place_radius) {
+                        self.place_requested = true;
+                    } else if circle_hit(pos, layout.jump_center, layout.jump_radius) {
+                        self.jump_held = true;
+                        self.jump_touch_id = Some(t.id);
+                    } else if let Some(i) = palette_cell_at(pos, layout.palette_origin, palette_count) {
+                        palette_select = Some(i);
+                    } else if pos.x < sw * 0.45 && pos.y > sh * 0.35 {
+                        self.move_touch_id = Some(t.id);
+                        self.move_anchor = pos;
+                        self.move_axis = vec2(0.0, 0.0);
+                    } else {
+                        self.look_touch_id = Some(t.id);
+                        self.look_last = pos;
+                    }
+                }
+                TouchPhase::Moved | TouchPhase::Stationary => {
+                    if Some(t.id) == self.move_touch_id {
+                        self.move_axis = virtual_joystick_axis(self.move_anchor, t.position, layout.joystick_radius);
+                    }
+                    if Some(t.id) == self.look_touch_id {
+                        self.look_delta += t.position - self.look_last;
+                        self.look_last = t.position;
+                    }
+                }
+                TouchPhase::Ended | TouchPhase::Cancelled => {
+                    if Some(t.id) == self.move_touch_id {
+                        self.move_touch_id = None;
+                        self.move_axis = vec2(0.0, 0.0);
+                    }
+                    if Some(t.id) == self.look_touch_id {
+                        self.look_touch_id = None;
+                    }
+                    if Some(t.id) == self.break_touch_id {
+                        self.break_held = false;
+                        self.break_touch_id = None;
+                    }
+                    if Some(t.id) == self.jump_touch_id {
+                        self.jump_held = false;
+                        self.jump_touch_id = None;
+                    }
+                }
+            }
+        }
+        palette_select
+    }
+}
+
 fn main() {
     macroquad::Window::from_config(conf(), async {
     let t_gen = get_time();
@@ -1036,6 +1180,7 @@ fn main() {
     let mut show_help = false;
     let mut toast: Option<(String, f32)> = None;
     let mut started = false;
+    let mut touch_controls = TouchControls::default();
     let mut fly_mode = false;
     let mut paused = false;
     let mut fullscreen = false;
@@ -1100,6 +1245,12 @@ fn main() {
 
         let sw = screen_width();
         let sh = screen_height();
+        let touch_layout = touch_ui_layout(sw, sh);
+        let touch_list = touches();
+        if let Some(i) = touch_controls.update(&touch_list, &touch_layout, sw, sh, palette.len()) {
+            selected_idx = i;
+        }
+        let touch_mode = touch_controls.enabled;
         if let Some((sx, sy)) = sun_screen_position(time_of_day, sw, sh) {
             draw_circle(sx, sy, 30.0, Color::new(1.0, 0.95, 0.5, 1.0));
         }
@@ -1208,26 +1359,40 @@ fn main() {
         let selected_name = palette[selected_idx].1;
 
         if !paused {
-            let md = mouse_delta_position();
-            player.yaw -= md.x * 0.003;
-            player.pitch -= md.y * 0.003;
-            player.pitch = player.pitch.clamp(-1.5, 1.5);
+            if touch_mode {
+                let ld = touch_controls.look_delta;
+                touch_controls.look_delta = vec2(0.0, 0.0);
+                player.yaw -= ld.x * 0.005;
+                player.pitch -= ld.y * 0.005;
+                player.pitch = player.pitch.clamp(-1.5, 1.5);
+            } else {
+                let md = mouse_delta_position();
+                player.yaw -= md.x * 0.003;
+                player.pitch -= md.y * 0.003;
+                player.pitch = player.pitch.clamp(-1.5, 1.5);
+            }
 
             let forward = vec3(-player.yaw.sin(), 0.0, -player.yaw.cos());
             let right = vec3(player.yaw.cos(), 0.0, -player.yaw.sin());
             let mut move_dir = vec3(0.0, 0.0, 0.0);
-            if is_key_down(KeyCode::W) { move_dir += forward; }
-            if is_key_down(KeyCode::S) { move_dir -= forward; }
-            if is_key_down(KeyCode::D) { move_dir += right; }
-            if is_key_down(KeyCode::A) { move_dir -= right; }
-            if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
+            if touch_mode {
+                let axis = touch_controls.move_axis;
+                move_dir += forward * axis.y + right * axis.x;
+                if move_dir.length() > 1.0 { move_dir = move_dir.normalize(); }
+            } else {
+                if is_key_down(KeyCode::W) { move_dir += forward; }
+                if is_key_down(KeyCode::S) { move_dir -= forward; }
+                if is_key_down(KeyCode::D) { move_dir += right; }
+                if is_key_down(KeyCode::A) { move_dir -= right; }
+                if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
+            }
             let feet_y = player.pos.y - 0.9;
             let in_water = world.get(player.pos.x.floor() as i32, feet_y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
             let mut speed = if fly_mode { FLY_SPEED } else { horizontal_speed_for(is_key_down(KeyCode::LeftShift)) };
             if in_water && !fly_mode { speed *= WATER_MOVE_FACTOR; }
             player.vel.x = move_dir.x * speed;
             player.vel.z = move_dir.z * speed;
-            let want_up = is_key_down(KeyCode::Space);
+            let want_up = is_key_down(KeyCode::Space) || touch_controls.jump_held;
             if fly_mode {
                 player.vel.y = fly_vertical_velocity(want_up, is_key_down(KeyCode::LeftControl));
                 player.on_ground = false;
@@ -1265,12 +1430,12 @@ fn main() {
         set_camera(&camera);
 
         let was_started = started;
-        if !started && start_on_click(is_mouse_button_pressed(MouseButton::Left), is_mouse_button_pressed(MouseButton::Right)) { started = true; }
+        if !started && (touch_controls.enabled || start_on_click(is_mouse_button_pressed(MouseButton::Left), is_mouse_button_pressed(MouseButton::Right))) { started = true; }
 
         let hit = raycast(&world, eye, dir, VIEW_DIST as f32);
 
         let now = get_time();
-        if was_started && !paused && is_mouse_button_down(MouseButton::Left) && now - last_break > 0.25 {
+        if was_started && !paused && (touch_controls.break_held || (!touch_mode && is_mouse_button_down(MouseButton::Left))) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
                 let broken_color = world.get(hx, hy, hz).color();
                 let above = world.get(hx, hy + 1, hz);
@@ -1284,7 +1449,7 @@ fn main() {
                 }
             }
         }
-        if was_started && !paused && is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
+        if was_started && !paused && (touch_controls.place_requested || (!touch_mode && is_mouse_button_pressed(MouseButton::Right))) && now - last_place > 0.25 {
             if let Some((hx, hy, hz, face)) = hit {
                 let nx = hx as f32 + 0.5 + face.x;
                 let ny = hy as f32 + 0.5 + face.y;
@@ -1300,6 +1465,7 @@ fn main() {
                 }
             }
         }
+        touch_controls.place_requested = false;
         if was_started && !paused && is_mouse_button_pressed(MouseButton::Middle) {
             if let Some((hx, hy, hz, _)) = hit {
                 let looked_at = world.get(hx, hy, hz);
@@ -1367,31 +1533,75 @@ fn main() {
         }
         draw_line(sw / 2.0 - 8.0, sh / 2.0, sw / 2.0 + 8.0, sh / 2.0, 2.0, WHITE);
         draw_line(sw / 2.0, sh / 2.0 - 8.0, sw / 2.0, sh / 2.0 + 8.0, 2.0, WHITE);
-        draw_rectangle(10.0, sh - 56.0, 364.0, 40.0, Color::new(0.0, 0.0, 0.0, 0.6));
-        for (i, (block, _)) in palette.iter().enumerate() {
-            let cell_x = 16.0 + i as f32 * 29.0;
-            draw_rectangle(cell_x, sh - 50.0, 25.0, 28.0, block.color());
-            if i == selected_idx {
-                draw_rectangle_lines(cell_x - 1.0, sh - 51.0, 27.0, 30.0, 2.0, WHITE);
+        let compact = sw < 700.0;
+        if touch_mode {
+            // palette strip top-left
+            let origin = touch_layout.palette_origin;
+            for (i, (block, _)) in palette.iter().enumerate() {
+                let cell_x = origin.x + i as f32 * (TOUCH_PALETTE_CELL + TOUCH_PALETTE_GAP);
+                draw_rectangle(cell_x, origin.y, TOUCH_PALETTE_CELL, TOUCH_PALETTE_CELL, block.color());
+                if i == selected_idx {
+                    draw_rectangle_lines(cell_x - 1.0, origin.y - 1.0, TOUCH_PALETTE_CELL + 2.0, TOUCH_PALETTE_CELL + 2.0, 2.0, WHITE);
+                }
             }
+            // joystick
+            let jc = touch_layout.joystick_center;
+            let jr = touch_layout.joystick_radius;
+            draw_circle(jc.x, jc.y, jr, Color::new(0.0, 0.0, 0.0, 0.35));
+            draw_circle_lines(jc.x, jc.y, jr, 2.0, Color::new(1.0, 1.0, 1.0, 0.6));
+            let knob = jc + vec2(touch_controls.move_axis.x, -touch_controls.move_axis.y) * jr;
+            draw_circle(knob.x, knob.y, jr * 0.4, Color::new(1.0, 1.0, 1.0, 0.7));
+            // buttons
+            let draw_button = |center: Vec2, radius: f32, label: &str| {
+                draw_circle(center.x, center.y, radius, Color::new(0.0, 0.0, 0.0, 0.55));
+                draw_circle_lines(center.x, center.y, radius, 2.0, WHITE);
+                let size = (radius * 0.42).max(12.0);
+                let tw = label.chars().count() as f32 * size * 0.55;
+                draw_text(label, center.x - tw / 2.0, center.y + size * 0.35, size, WHITE);
+            };
+            draw_button(touch_layout.break_center, touch_layout.break_radius, "Break");
+            draw_button(touch_layout.place_center, touch_layout.place_radius, "Place");
+            draw_button(touch_layout.jump_center, touch_layout.jump_radius, "Jump");
+        } else {
+            draw_rectangle(10.0, sh - 56.0, 364.0, 40.0, Color::new(0.0, 0.0, 0.0, 0.6));
+            for (i, (block, _)) in palette.iter().enumerate() {
+                let cell_x = 16.0 + i as f32 * 29.0;
+                draw_rectangle(cell_x, sh - 50.0, 25.0, 28.0, block.color());
+                if i == selected_idx {
+                    draw_rectangle_lines(cell_x - 1.0, sh - 51.0, 27.0, 30.0, 2.0, WHITE);
+                }
+            }
+            draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 384.0, sh - 28.0, 20.0, WHITE);
+            draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit  F fly", 10.0, 24.0, 16.0, WHITE);
         }
-        draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 384.0, sh - 28.0, 20.0, WHITE);
-        draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit  F fly", 10.0, 24.0, 16.0, WHITE);
         let fps_text = format!("FPS: {}", get_fps());
         let chunks_text = format!("chunks drawn: {} / {}   view {}", chunks_drawn, total_chunks, render_dist as i32);
-        draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
-        draw_text(&chunks_text, sw - 310.0, 46.0, 16.0, WHITE);
+        if compact {
+            draw_text(&fps_text, sw - 10.0 - fps_text.chars().count() as f32 * 14.0 * 0.55, 24.0, 14.0, WHITE);
+            draw_text(&chunks_text, sw - 10.0 - chunks_text.chars().count() as f32 * 14.0 * 0.55, 44.0, 14.0, WHITE);
+        } else {
+            draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
+            draw_text(&chunks_text, sw - 310.0, 46.0, 16.0, WHITE);
+        }
         let clock_text = clock_label(time_of_day);
-        draw_text(&clock_text, sw - 150.0, 68.0, 16.0, WHITE);
-        let coords_text = format!("x {:.1}  y {:.1}  z {:.1}", player.pos.x, player.pos.y, player.pos.z);
-        draw_text(&coords_text, 10.0, sh - 70.0, 16.0, WHITE);
-        let map_x = sw - 172.0;
-        let map_y = 92.0;
-        draw_texture_ex(&minimap_texture, map_x, map_y, WHITE, DrawTextureParams { dest_size: Some(vec2(160.0, 160.0)), ..Default::default() });
-        draw_rectangle_lines(map_x - 1.0, map_y - 1.0, 162.0, 162.0, 1.0, WHITE);
-        let player_dot_x = map_x + player.pos.x / WORLD_W as f32 * 160.0;
-        let player_dot_z = map_y + player.pos.z / WORLD_D as f32 * 160.0;
-        draw_circle(player_dot_x, player_dot_z, 3.0, RED);
+        if compact {
+            draw_text(&clock_text, sw - 10.0 - clock_text.chars().count() as f32 * 14.0 * 0.55, 64.0, 14.0, WHITE);
+        } else {
+            draw_text(&clock_text, sw - 150.0, 68.0, 16.0, WHITE);
+        }
+        if !touch_mode {
+            let coords_text = format!("x {:.1}  y {:.1}  z {:.1}", player.pos.x, player.pos.y, player.pos.z);
+            draw_text(&coords_text, 10.0, sh - 70.0, 16.0, WHITE);
+        }
+        if !compact {
+            let map_x = sw - 172.0;
+            let map_y = 92.0;
+            draw_texture_ex(&minimap_texture, map_x, map_y, WHITE, DrawTextureParams { dest_size: Some(vec2(160.0, 160.0)), ..Default::default() });
+            draw_rectangle_lines(map_x - 1.0, map_y - 1.0, 162.0, 162.0, 1.0, WHITE);
+            let player_dot_x = map_x + player.pos.x / WORLD_W as f32 * 160.0;
+            let player_dot_z = map_y + player.pos.z / WORLD_D as f32 * 160.0;
+            draw_circle(player_dot_x, player_dot_z, 3.0, RED);
+        }
 
         if !started {
             draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
@@ -1399,17 +1609,22 @@ fn main() {
             let title_size = 48.0;
             let title_x = sw / 2.0 - (title.chars().count() as f32 * title_size * 0.55) / 2.0;
             draw_text(title, title_x, sh * 0.32, title_size, WHITE);
-            let start = "Click to start";
+            let start = "Click or tap to start";
             let start_size = 24.0;
             let start_x = sw / 2.0 - (start.chars().count() as f32 * start_size * 0.55) / 2.0;
             draw_text(start, start_x, sh * 0.45, start_size, WHITE);
-            let hint1 = "WASD move   Space jump   F fly   Shift sprint";
-            let hint2 = "H controls   F5 save   F9 load   P pause   Esc quit";
-            let hint_size = 18.0;
+            let (hint1, hint2) = if touch_mode {
+                ("Joystick move · drag right side to look · buttons break/place/jump", "")
+            } else {
+                ("WASD move   Space jump   F fly   Shift sprint", "H controls   F5 save   F9 load   P pause   Esc quit")
+            };
+            let hint_size = if touch_mode { 13.0 } else { 18.0 };
             let hint1_x = sw / 2.0 - (hint1.chars().count() as f32 * hint_size * 0.55) / 2.0;
             let hint2_x = sw / 2.0 - (hint2.chars().count() as f32 * hint_size * 0.55) / 2.0;
             draw_text(hint1, hint1_x, sh * 0.55, hint_size, WHITE);
-            draw_text(hint2, hint2_x, sh * 0.62, hint_size, WHITE);
+            if !hint2.is_empty() {
+                draw_text(hint2, hint2_x, sh * 0.62, hint_size, WHITE);
+            }
         }
 
         if paused_overlay_visible(started, paused) {
@@ -1466,6 +1681,114 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn touch_layout_portrait_fits_and_no_overlap() {
+        let l = touch_ui_layout(390.0, 844.0);
+        for (c, r) in [(l.joystick_center, l.joystick_radius), (l.break_center, l.break_radius), (l.place_center, l.place_radius), (l.jump_center, l.jump_radius)] {
+            assert!(c.x - r >= 0.0 && c.x + r <= 390.0);
+            assert!(c.y - r >= 0.0 && c.y + r <= 844.0);
+        }
+        let d_bp = l.break_center.distance(l.place_center);
+        assert!(d_bp >= l.break_radius + l.place_radius);
+        let d_bj = l.break_center.distance(l.jump_center);
+        assert!(d_bj >= l.break_radius + l.jump_radius);
+        let d_pj = l.place_center.distance(l.jump_center);
+        assert!(d_pj >= l.place_radius + l.jump_radius);
+    }
+
+    #[test]
+    fn touch_layout_landscape_fits_and_no_overlap() {
+        let l = touch_ui_layout(844.0, 390.0);
+        for (c, r) in [(l.joystick_center, l.joystick_radius), (l.break_center, l.break_radius), (l.place_center, l.place_radius), (l.jump_center, l.jump_radius)] {
+            assert!(c.x - r >= 0.0 && c.x + r <= 844.0);
+            assert!(c.y - r >= 0.0 && c.y + r <= 390.0);
+        }
+        let d_bp = l.break_center.distance(l.place_center);
+        assert!(d_bp >= l.break_radius + l.place_radius);
+        let d_bj = l.break_center.distance(l.jump_center);
+        assert!(d_bj >= l.break_radius + l.jump_radius);
+        let d_pj = l.place_center.distance(l.jump_center);
+        assert!(d_pj >= l.place_radius + l.jump_radius);
+    }
+
+    #[test]
+    fn virtual_joystick_axis_deadzone_and_clamp() {
+        let anchor = vec2(100.0, 100.0);
+        assert_eq!(virtual_joystick_axis(anchor, vec2(105.0, 100.0), 50.0), vec2(0.0, 0.0));
+        let axis = virtual_joystick_axis(anchor, vec2(100.0, 50.0), 50.0); // up on screen
+        assert!((axis.y - 1.0).abs() < 1e-4);
+        assert!(axis.x.abs() < 1e-4);
+        let far = virtual_joystick_axis(anchor, vec2(100.0, 0.0), 50.0);
+        assert!((far.y - 1.0).abs() < 1e-4);
+        let diag = virtual_joystick_axis(anchor, vec2(100.0 + 35.0, 100.0 - 35.0), 50.0);
+        let expected = (35.0f32 * 2.0f32.sqrt()) / 50.0;
+        assert!((diag.length() - expected).abs() < 1e-4);
+        let edge = virtual_joystick_axis(anchor, vec2(100.0 + 50.0, 100.0), 50.0);
+        assert!((edge.length() - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn palette_cell_at_hits_cells() {
+        let origin = vec2(10.0, 10.0);
+        assert_eq!(palette_cell_at(vec2(12.0, 12.0), origin, 12), Some(0));
+        assert_eq!(palette_cell_at(vec2(10.0 + 29.0 + 2.0, 12.0), origin, 12), Some(1));
+        assert_eq!(palette_cell_at(vec2(10.0 + 11.0 * 29.0 + 2.0, 12.0), origin, 12), Some(11));
+        assert_eq!(palette_cell_at(vec2(10.0 + 12.0 * 29.0 + 2.0, 12.0), origin, 12), None);
+        assert_eq!(palette_cell_at(vec2(5.0, 5.0), origin, 12), None);
+    }
+
+    #[test]
+    fn touch_controls_break_and_jump_held_lifecycle() {
+        let l = touch_ui_layout(390.0, 844.0);
+        let mut tc = TouchControls::default();
+        let started = Touch { id: 1, phase: TouchPhase::Started, position: l.break_center };
+        tc.update(&[started], &l, 390.0, 844.0, 12);
+        assert!(tc.enabled);
+        assert!(tc.break_held);
+        let ended = Touch { id: 1, phase: TouchPhase::Ended, position: l.break_center };
+        tc.update(&[ended], &l, 390.0, 844.0, 12);
+        assert!(!tc.break_held);
+    }
+
+    #[test]
+    fn touch_controls_joystick_and_look_lifecycle() {
+        let l = touch_ui_layout(390.0, 844.0);
+        let mut tc = TouchControls::default();
+        let anchor = vec2(100.0, 700.0);
+        let started = Touch { id: 2, phase: TouchPhase::Started, position: anchor };
+        tc.update(&[started], &l, 390.0, 844.0, 12);
+        assert_eq!(tc.move_touch_id, Some(2));
+        let moved = Touch { id: 2, phase: TouchPhase::Moved, position: vec2(100.0, 650.0) };
+        tc.update(&[moved], &l, 390.0, 844.0, 12);
+        assert!(tc.move_axis.y > 0.0);
+        let ended = Touch { id: 2, phase: TouchPhase::Ended, position: vec2(100.0, 650.0) };
+        tc.update(&[ended], &l, 390.0, 844.0, 12);
+        assert_eq!(tc.move_touch_id, None);
+        assert_eq!(tc.move_axis, vec2(0.0, 0.0));
+
+        let look_start = Touch { id: 3, phase: TouchPhase::Started, position: vec2(300.0, 200.0) };
+        tc.update(&[look_start], &l, 390.0, 844.0, 12);
+        assert_eq!(tc.look_touch_id, Some(3));
+        let look_moved = Touch { id: 3, phase: TouchPhase::Moved, position: vec2(320.0, 210.0) };
+        tc.update(&[look_moved], &l, 390.0, 844.0, 12);
+        assert!((tc.look_delta.x - 20.0).abs() < 1e-4);
+        assert!((tc.look_delta.y - 10.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn touch_controls_palette_select_and_place_request() {
+        let l = touch_ui_layout(390.0, 844.0);
+        let mut tc = TouchControls::default();
+        let cell = vec2(l.palette_origin.x + 2.0, l.palette_origin.y + 2.0);
+        let started = Touch { id: 4, phase: TouchPhase::Started, position: cell };
+        let sel = tc.update(&[started], &l, 390.0, 844.0, 12);
+        assert_eq!(sel, Some(0));
+        let place = Touch { id: 5, phase: TouchPhase::Started, position: l.place_center };
+        tc.update(&[place], &l, 390.0, 844.0, 12);
+        assert!(tc.place_requested);
+    }
 
     #[test]
     fn cloud_positions_in_bounds() {
