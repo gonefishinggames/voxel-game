@@ -1055,6 +1055,7 @@ fn main() {
     let mut perf_dt = 0.0f32;
     let mut perf_water_max_ms = 0.0f32;
 
+    #[cfg(not(target_arch = "wasm32"))]
     set_cursor_grab(true);
 
     loop {
@@ -1134,6 +1135,11 @@ fn main() {
                 }
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        if is_key_pressed(KeyCode::F6) {
+            toast = Some(("screenshot not available in browser".to_string(), TOAST_SECONDS));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if is_key_pressed(KeyCode::F6) {
             get_screen_data().export_png("screenshot.png");
             toast = Some(("Saved screenshot.png".to_string(), TOAST_SECONDS));
