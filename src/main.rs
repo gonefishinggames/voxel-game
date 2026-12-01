@@ -780,7 +780,7 @@ fn sun_screen_position(time_of_day: f32, sw: f32, sh: f32) -> Option<(f32, f32)>
 }
 
 fn moon_screen_position(time_of_day: f32, sw: f32, sh: f32) -> Option<(f32, f32)> {
-    let t = (time_of_day + 0.75).rem_euclid(1.0);
+    let t = (time_of_day + 0.5).rem_euclid(1.0);
     let p = (t - 0.25) / 0.5;
     if !(0.0..=1.0).contains(&p) { return None; }
     let x = sw * p;
@@ -1155,13 +1155,13 @@ fn main() {
         let fps_text = format!("FPS: {}", get_fps());
         let chunks_text = format!("chunks drawn: {} / {}   view {}", chunks_drawn, total_chunks, render_dist as i32);
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
-        draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
+        draw_text(&chunks_text, sw - 310.0, 46.0, 16.0, WHITE);
         let clock_text = clock_label(time_of_day);
         draw_text(&clock_text, sw - 150.0, 68.0, 16.0, WHITE);
         let coords_text = format!("x {:.1}  y {:.1}  z {:.1}", player.pos.x, player.pos.y, player.pos.z);
         draw_text(&coords_text, 10.0, sh - 70.0, 16.0, WHITE);
         let map_x = sw - 172.0;
-        let map_y = 60.0;
+        let map_y = 92.0;
         draw_texture_ex(&minimap_texture, map_x, map_y, WHITE, DrawTextureParams { dest_size: Some(vec2(160.0, 160.0)), ..Default::default() });
         draw_rectangle_lines(map_x - 1.0, map_y - 1.0, 162.0, 162.0, 1.0, WHITE);
         let player_dot_x = map_x + player.pos.x / WORLD_W as f32 * 160.0;
@@ -1789,6 +1789,12 @@ mod tests {
         assert_eq!(&wav[8..12], b"WAVE");
         assert_eq!(&wav[36..40], b"data");
     }
+
+    #[test]
+    fn moon_at_midnight_high_none_at_noon() {
+        let (mx, my) = moon_screen_position(0.0, 800.0, 600.0).unwrap();
+        assert!(my < 600.0 * 0.2);
+        let _ = mx;
+        assert!(moon_screen_position(0.5, 800.0, 600.0).is_none());
+    }
 }
-
-
