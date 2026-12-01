@@ -1,6 +1,5 @@
 use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams};
 use macroquad::prelude::*;
-use std::time::Instant;
 
 // ---- Large world config ----
 const WORLD_W: i32 = 256;
@@ -1013,18 +1012,18 @@ fn parse_player_state(text: &str) -> Option<(f32, f32, f32, f32, f32, f32)> {
 
 fn main() {
     macroquad::Window::from_config(conf(), async {
-    let t_gen = std::time::Instant::now();
+    let t_gen = get_time();
     let mut world = World::generate();
-    let gen_ms = t_gen.elapsed().as_secs_f64() * 1000.0;
+    let gen_ms = (get_time() - t_gen) * 1000.0;
     let mut player = Player::new(&world);
     let mut minimap_image = Image::gen_image_color(MINIMAP_SIZE as u16, MINIMAP_SIZE as u16, Color::new(0.06, 0.06, 0.12, 1.0));
     fill_minimap_image(&mut minimap_image, &world);
     let mut minimap_texture = Texture2D::from_image(&minimap_image);
     let break_sound = load_sound_from_bytes(&tone_wav_bytes(200.0, 0.08)).await.ok();
     let place_sound = load_sound_from_bytes(&tone_wav_bytes(330.0, 0.08)).await.ok();
-    let t_mesh = std::time::Instant::now();
+    let t_mesh = get_time();
     let mut chunks = Chunks::new(&world);
-    let mesh_ms = t_mesh.elapsed().as_secs_f64() * 1000.0;
+    let mesh_ms = (get_time() - t_mesh) * 1000.0;
     eprintln!("startup: generate {:.1} ms, mesh {:.1} ms, chunks {}", gen_ms, mesh_ms, CHUNKS_X * CHUNKS_Y * CHUNKS_Z);
     let palette: Vec<(Block, &str)> = vec![
         (Block::Grass, "Grass"), (Block::Dirt, "Dirt"), (Block::Stone, "Stone"),
@@ -1067,7 +1066,7 @@ fn main() {
         perf_dt += dt;
         if !paused && water_timer >= WATER_FLOW_TICK_SECONDS {
             water_timer -= WATER_FLOW_TICK_SECONDS;
-            let tick_start = Instant::now();
+            let tick_start = get_time();
             let water: Vec<(i32, i32, i32)> = world.water_cells.iter().copied().collect();
             let fall_targets = water_fall_moves_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
             let fall_set: std::collections::HashSet<(i32, i32, i32)> = fall_targets.iter().copied().collect();
@@ -1091,7 +1090,7 @@ fn main() {
             if !changed_cells.is_empty() {
                 chunks.rebuild_cells(&world, &changed_cells);
             }
-            let tick_ms = tick_start.elapsed().as_secs_f32() * 1000.0;
+            let tick_ms = ((get_time() - tick_start) * 1000.0) as f32;
             if tick_ms > perf_water_max_ms { perf_water_max_ms = tick_ms; }
         }
         update_debris(&mut debris, dt);
@@ -1116,6 +1115,11 @@ fn main() {
         }
 
         if is_key_pressed(KeyCode::Escape) || is_quit_requested() { break; }
+        #[cfg(target_arch = "wasm32")]
+        if is_key_pressed(KeyCode::F5) {
+            toast = Some(("save not available in browser".to_string(), TOAST_SECONDS));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if is_key_pressed(KeyCode::F5) {
             let bytes = voxels_to_save_bytes(&world.blocks);
             let _ = std::fs::write(WORLD_STATE_PATH, player_state_text(player.pos, player.yaw, player.pitch, elapsed / DAY_LENGTH_SECONDS));
@@ -1134,6 +1138,11 @@ fn main() {
             get_screen_data().export_png("screenshot.png");
             toast = Some(("Saved screenshot.png".to_string(), TOAST_SECONDS));
         }
+        #[cfg(target_arch = "wasm32")]
+        if is_key_pressed(KeyCode::F9) {
+            toast = Some(("load not available in browser".to_string(), TOAST_SECONDS));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if is_key_pressed(KeyCode::F9) {
             match std::fs::read(WORLD_SAVE_PATH) {
                 Ok(bytes) => {
@@ -1882,6 +1891,7 @@ mod tests {
         assert_eq!(palette_index_of(&palette, Block::Water), None);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     #[ignore]
     fn bench_chunk_mesh_and_edit_rebuild() {
