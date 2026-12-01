@@ -71,6 +71,14 @@ fn broken_cell_becomes(above: Block) -> Block {
 }
 
 
+fn underwater_tint(eye_in_water: bool) -> Option<Color> {
+    if eye_in_water {
+        Some(Color::new(0.05, 0.25, 0.55, 0.35))
+    } else {
+        None
+    }
+}
+
 fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, water_tick_max_ms: f32) -> String {
     format!("perf: avg frame {:.2} ms over {} frames, fps {:.1}, chunks drawn {}, water tick max {:.2} ms",
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
@@ -900,6 +908,10 @@ fn main() {
         // 2D HUD
         set_camera(&Camera2D::default());
         let (sw, sh) = (screen_width(), screen_height());
+        let eye_in_water = world.get(player.pos.x.floor() as i32, player.pos.y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
+        if let Some(tint) = underwater_tint(eye_in_water) {
+            draw_rectangle(0.0, 0.0, sw, sh, tint);
+        }
         draw_line(sw / 2.0 - 8.0, sh / 2.0, sw / 2.0 + 8.0, sh / 2.0, 2.0, WHITE);
         draw_line(sw / 2.0, sh / 2.0 - 8.0, sw / 2.0, sh / 2.0 + 8.0, 2.0, WHITE);
         draw_rectangle(10.0, sh - 60.0, 220.0, 50.0, Color::new(0.0, 0.0, 0.0, 0.6));
@@ -950,6 +962,12 @@ mod tests {
     fn perf_line_formats_expected_shape() {
         let line = perf_line(8.25, 100, 60.0, 42, 1.5);
         assert_eq!(line, "perf: avg frame 8.25 ms over 100 frames, fps 60.0, chunks drawn 42, water tick max 1.50 ms");
+    }
+
+    #[test]
+    fn underwater_tint_some_in_water_none_otherwise() {
+        assert!(underwater_tint(true).is_some());
+        assert!(underwater_tint(false).is_none());
     }
 
     #[test]
