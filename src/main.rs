@@ -798,7 +798,6 @@ fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     ((current as isize + delta) % len as isize + len as isize) as usize % len
 }
 
-#[allow(dead_code)]
 fn palette_index_of(palette: &[(Block, &str)], block: Block) -> Option<usize> {
     palette.iter().position(|(b, _)| *b == block)
 }
@@ -1059,6 +1058,14 @@ fn main() {
                 }
             }
         }
+        if was_started && !paused && is_mouse_button_pressed(MouseButton::Middle) {
+            if let Some((hx, hy, hz, _)) = hit {
+                let looked_at = world.get(hx, hy, hz);
+                if let Some(i) = palette_index_of(&palette, looked_at) {
+                    selected_idx = i;
+                }
+            }
+        }
 
         // render chunks: distance + frustum cull
         let fwd = dir.normalize();
@@ -1166,7 +1173,7 @@ fn main() {
             let lines = [
                 "WASD - move   Shift - sprint   Space - jump   F - fly",
                 "Left click - break   Right click - place",
-                "1-9,0 - pick block   Mouse wheel - cycle",
+                "1-9,0 - pick block   Middle click - pick looked block",
                 "F5 - save   F9 - load   H - toggle help   P - pause   Esc - quit",
             ];
             for (i, line) in lines.iter().enumerate() {
