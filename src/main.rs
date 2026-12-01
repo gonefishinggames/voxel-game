@@ -1140,7 +1140,11 @@ fn main() {
         let cloud_drift = elapsed * 1.5;
         for i in 0..CLOUD_COUNT {
             let p = cloud_position(i, cloud_drift);
-            draw_cube(p, vec3(14.0, 2.0, 10.0), None, Color::new(1.0, 1.0, 1.0, 0.75));
+            let cloud_color = Color::new(1.0, 1.0, 1.0, 0.75);
+            draw_cube(p, vec3(14.0, 2.0, 10.0), None, cloud_color);
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            draw_cube(p + vec3(5.0 * side, 1.5, 2.0), vec3(7.0, 2.0, 7.0), None, cloud_color);
+            draw_cube(p + vec3(-3.0 * side, 1.0, -2.5), vec3(5.0, 1.5, 5.0), None, cloud_color);
         }
 
         if let Some((hx, hy, hz, _)) = hit {
