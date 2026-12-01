@@ -660,6 +660,23 @@ impl Chunks {
             }
         }
     }
+    fn rebuild_cells(&mut self, world: &World, cells: &[(i32, i32, i32)]) {
+        let mut seen = std::collections::HashSet::new();
+        for &(x, y, z) in cells {
+            let cx = x / CHUNK;
+            let cy = y / CHUNK;
+            let cz = z / CHUNK;
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    for dz in -1..=1 {
+                        if seen.insert((cx + dx, cy + dy, cz + dz)) {
+                            self.rebuild(world, cx + dx, cy + dy, cz + dz);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 struct Player {
@@ -909,11 +926,12 @@ fn main() {
             let water: Vec<(i32, i32, i32)> = world.water_cells.iter().copied().collect();
             let fall_targets = water_fall_moves_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
             let fall_set: std::collections::HashSet<(i32, i32, i32)> = fall_targets.iter().copied().collect();
+            let mut changed_cells: Vec<(i32, i32, i32)> = Vec::new();
             for &(x, y, z) in &fall_targets {
                 world.set(x, y - 1, z, Block::Water);
                 world.set(x, y, z, Block::Air);
-                chunks.rebuild_around(&world, x, y - 1, z);
-                chunks.rebuild_around(&world, x, y, z);
+                changed_cells.push((x, y - 1, z));
+                changed_cells.push((x, y, z));
             }
             let mut water: Vec<(i32, i32, i32)> = water.into_iter().filter(|c| !fall_set.contains(c)).collect();
             for &(x, y, z) in &fall_targets {
@@ -922,7 +940,10 @@ fn main() {
             let targets = water_flow_targets_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
             for (x, y, z) in targets {
                 world.set(x, y, z, Block::Water);
-                chunks.rebuild_around(&world, x, y, z);
+                changed_cells.push((x, y, z));
+            }
+            if !changed_cells.is_empty() {
+                chunks.rebuild_cells(&world, &changed_cells);
             }
             let tick_ms = tick_start.elapsed().as_secs_f32() * 1000.0;
             if tick_ms > perf_water_max_ms { perf_water_max_ms = tick_ms; }
@@ -1824,4 +1845,28 @@ mod tests {
         let _ = mx;
         assert!(moon_screen_position(0.5, 800.0, 600.0).is_none());
     }
+
+    #[test]
+    fn rebuild_cells_matches_sequential_rebuild_around() {
+        let mut a = World::generate();
+        let mut b = World::generate();
+        let edits = [(70, 30, 70), (71, 30, 70), (70, 30, 71)];
+        let mut ca = Chunks::new(&a);
+        let mut cb = Chunks::new(&b);
+        for &(x, y, z) in &edits {
+            a.set(x, y, z, Block::Stone);
+            ca.rebuild_around(&a, x, y, z);
+        }
+        for &(x, y, z) in &edits {
+            b.set(x, y, z, Block::Stone);
+        }
+        cb.rebuild_cells(&b, &edits);
+        for i in 0..ca.meshes.len() {
+            for l in 0..3 {
+                assert_eq!(ca.meshes[i][l].vertices.len(), cb.meshes[i][l].vertices.len());
+                assert_eq!(ca.meshes[i][l].indices.len(), cb.meshes[i][l].indices.len());
+            }
+        }
+    }
 }
+
