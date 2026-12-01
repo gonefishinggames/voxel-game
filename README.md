@@ -4,14 +4,14 @@ A Minecraft-like voxel game in Rust, built with [macroquad](https://crates.io/cr
 
 ## Features
 
-- Large world: 256×64×256 blocks, chunked (16³ chunks, 16×4×16 = 1024 chunks)
-- Greedy meshing per chunk (face-culled, merged runs) — only exposed faces drawn
-- Distance + frustum culling per chunk; chunk rebuild only on edit (+ neighbors)
-- Procedural terrain (value-noise fBm heightmap, sand beaches, trees)
-- 9 block types: Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass
-- First-person controls: WASD + mouse look, Space jump, gravity + AABB collision
-- Break blocks (LMB) and place blocks (RMB) with 6-block raycast selection
-- Block palette (1-9), crosshair, HUD
+- World 256×64×256 blocks, 16³ chunks (16×4×16 = 1024 chunks), greedy meshing, three LOD levels per chunk, distance + frustum culling
+- 14 block types: Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus, Flower
+- Procedural terrain: fBm heightmap with continent noise for mountains and lowlands, sand beaches, deserts with cacti, snow peaks, stone outcrops, oak and pine trees, flowers
+- Water: sea level fill, waterfalls, bounded side spread, holes broken beside water below sea level fill in
+- Day/night cycle: sky colour, sun and moon arcs, stars at night, drifting cloud layer
+- Player: walking, sprinting, jumping, swimming (slower, buoyant, Space to rise), fly mode, AABB collision, respawn when leaving the world
+- Break and place blocks with raycast targeting; middle click picks the looked-at block; wheel and number keys cycle the palette; synthesized break/place tones
+- Save/load with F5/F9 to world.save, on-screen toasts, minimap with player dot, FPS and chunk counters, underwater tint, startup title screen, pause, help overlay
 
 ## Run
 
@@ -25,11 +25,17 @@ cargo run --release
 |-------|--------|
 | WASD | Move |
 | Mouse | Look |
-| Space | Jump |
+| Space | Jump / swim up / fly up |
 | Shift | Sprint |
+| F | Toggle fly mode (Space up, Ctrl down) |
 | Left click | Break block |
 | Right click | Place selected block |
-| 1-9 | Select block |
+| Middle click | Pick looked-at block |
+| 1-9, 0 | Select block |
+| Mouse wheel | Cycle palette |
+| H | Toggle controls help |
+| P | Pause |
+| F5 / F9 | Save / load world |
 | Esc | Quit |
 
 ## Test
