@@ -358,6 +358,16 @@ fn emit_quad(vertices: &mut Vec<Vertex>, indices: &mut Vec<u16>,
     indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
+fn shaded_face_color(base: Color, dir: usize) -> Color {
+    let f = match dir {
+        2 => 1.0,
+        3 => 0.55,
+        0 | 1 => 0.8,
+        _ => 0.7,
+    };
+    Color::new(base.r * f, base.g * f, base.b * f, base.a)
+}
+
 fn greedy_mesh(get: &dyn Fn(i32, i32, i32) -> Block, nx: usize, ny: usize, nz: usize,
                origin: Vec3, cell: f32) -> Mesh {
     let mut vertices: Vec<Vertex> = Vec::new();
@@ -414,7 +424,7 @@ fn greedy_mesh(get: &dyn Fn(i32, i32, i32) -> Block, nx: usize, ny: usize, nz: u
                 for da in 0..h {
                     for db in 0..w { used[a + da][b + db] = true; }
                 }
-                let color = block.color();
+                let color = shaded_face_color(block.color(), dir);
                 let (p0, p1, p2, p3) = match dir {
                     0 => {
                         let px = origin.x + (nx as f32) * cell;
@@ -1382,4 +1392,21 @@ mod tests {
     fn sun_at_midnight_is_none() {
         assert!(sun_screen_position(0.0, 800.0, 600.0).is_none());
     }
+
+    #[test]
+    fn shaded_face_color_top_brighter_than_bottom() {
+        let base = Block::Grass.color();
+        let top = shaded_face_color(base, 2);
+        let bottom = shaded_face_color(base, 3);
+        assert!(top.r > bottom.r);
+    }
+
+    #[test]
+    fn shaded_face_color_preserves_alpha_for_water() {
+        let base = Block::Water.color();
+        for dir in 0..6 {
+            assert!((shaded_face_color(base, dir).a - 0.55).abs() < 1e-6);
+        }
+    }
 }
+
