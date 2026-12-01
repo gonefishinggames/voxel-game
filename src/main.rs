@@ -609,6 +609,29 @@ fn sky_color_at_time_of_day(time_of_day_fraction: f32) -> Color {
     )
 }
 
+fn sun_screen_position(time_of_day: f32, sw: f32, sh: f32) -> Option<(f32, f32)> {
+    let p = (time_of_day - 0.25) / 0.5;
+    if !(0.0..=1.0).contains(&p) { return None; }
+    let x = sw * p;
+    let y = sh * 0.85 - (p * std::f32::consts::PI).sin() * sh * 0.7;
+    Some((x, y))
+}
+
+fn moon_screen_position(time_of_day: f32, sw: f32, sh: f32) -> Option<(f32, f32)> {
+    let t = (time_of_day + 0.75).rem_euclid(1.0);
+    let p = (t - 0.25) / 0.5;
+    if !(0.0..=1.0).contains(&p) { return None; }
+    let x = sw * p;
+    let y = sh * 0.85 - (p * std::f32::consts::PI).sin() * sh * 0.7;
+    Some((x, y))
+}
+
+fn night_factor_at_time_of_day(time_of_day: f32) -> f32 {
+    let t = time_of_day.rem_euclid(1.0);
+    let factor = (1.0 - (2.0 * std::f32::consts::PI * t).cos()) / 2.0;
+    1.0 - factor
+}
+
 fn horizontal_speed_for(sprinting: bool) -> f32 {
     if sprinting { BASE_SPEED * SPRINT_MULTIPLIER } else { BASE_SPEED }
 }
@@ -711,6 +734,23 @@ fn main() {
         }
         let time_of_day = (elapsed / DAY_LENGTH_SECONDS).rem_euclid(1.0);
         clear_background(sky_color_at_time_of_day(time_of_day));
+
+        let sw = screen_width();
+        let sh = screen_height();
+        if let Some((sx, sy)) = sun_screen_position(time_of_day, sw, sh) {
+            draw_circle(sx, sy, 30.0, Color::new(1.0, 0.95, 0.5, 1.0));
+        }
+        if let Some((mx, my)) = moon_screen_position(time_of_day, sw, sh) {
+            draw_circle(mx, my, 22.0, Color::new(0.9, 0.9, 1.0, 1.0));
+        }
+        let night = night_factor_at_time_of_day(time_of_day);
+        if night > 0.05 {
+            for i in 0..80 {
+                let x = hash2(i * 17 + 3, 11) * sw;
+                let y = hash2(i * 31 + 7, 23) * sh * 0.6;
+                draw_circle(x, y, 1.5, Color::new(1.0, 1.0, 1.0, night));
+            }
+        }
 
         if is_key_pressed(KeyCode::Escape) || is_quit_requested() { break; }
         if is_key_pressed(KeyCode::F5) {
@@ -1179,5 +1219,17 @@ mod tests {
         assert!(placement_target_is_free(Block::Air));
         assert!(placement_target_is_free(Block::Water));
         assert!(!placement_target_is_free(Block::Stone));
+    }
+
+    #[test]
+    fn sun_at_noon_is_high() {
+        let (x, y) = sun_screen_position(0.5, 800.0, 600.0).unwrap();
+        assert!(y < 600.0 * 0.2, "y = {}", y);
+        let _ = x;
+    }
+
+    #[test]
+    fn sun_at_midnight_is_none() {
+        assert!(sun_screen_position(0.0, 800.0, 600.0).is_none());
     }
 }
