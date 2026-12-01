@@ -756,6 +756,11 @@ fn sky_color_at_time_of_day(time_of_day_fraction: f32) -> Color {
     )
 }
 
+fn clock_label(time_of_day_fraction: f32) -> String {
+    let minutes = (time_of_day_fraction.rem_euclid(1.0) * 24.0 * 60.0) as u32;
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
 const CLOUD_COUNT: i32 = 24;
 
 fn cloud_position(index: i32, drift: f32) -> Vec3 {
@@ -1151,6 +1156,10 @@ fn main() {
         let chunks_text = format!("chunks drawn: {} / {}   view {}", chunks_drawn, total_chunks, render_dist as i32);
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
+        let clock_text = clock_label(time_of_day);
+        draw_text(&clock_text, sw - 150.0, 68.0, 16.0, WHITE);
+        let coords_text = format!("x {:.1}  y {:.1}  z {:.1}", player.pos.x, player.pos.y, player.pos.z);
+        draw_text(&coords_text, 10.0, sh - 70.0, 16.0, WHITE);
         let map_x = sw - 172.0;
         let map_y = 60.0;
         draw_texture_ex(&minimap_texture, map_x, map_y, WHITE, DrawTextureParams { dest_size: Some(vec2(160.0, 160.0)), ..Default::default() });
@@ -1243,6 +1252,13 @@ mod tests {
                 assert!(p.y >= 48.0 && p.y < 56.0);
             }
         }
+    }
+
+    #[test]
+    fn clock_label_formats_day_fraction() {
+        assert_eq!(clock_label(0.5), "12:00");
+        assert_eq!(clock_label(0.0), "00:00");
+        assert_eq!(clock_label(0.25), "06:00");
     }
 
     #[test]
