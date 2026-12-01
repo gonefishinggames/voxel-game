@@ -9,8 +9,8 @@ A Minecraft-like voxel game in Rust, built with [macroquad](https://crates.io/cr
 - Procedural terrain: fBm heightmap with continent noise for mountains and lowlands, sand beaches, deserts with cacti, snow peaks, stone outcrops, oak and pine trees, flowers, underground caves with rare lava
 - Water: sea level fill, waterfalls, side fill on break, bounded multi-level spread (water flows sideways at any height, at most five cells from a source); holes broken beside water below sea level fill in
 - Day/night cycle: sky colour, sun and moon arcs, stars at night, drifting cloud layer
-- Player: walking, sprinting, jumping, swimming (slower, buoyant, Space to rise), fly mode, AABB collision, respawn when leaving the world
-- Break and place blocks with raycast targeting; middle click picks the looked-at block; wheel and number keys cycle the palette; synthesized break/place tones
+- Player: walking, sprinting, jumping, swimming (slower, buoyant, Space to rise), fly mode, AABB collision, respawn when leaving the world; a 12-block hotbar shows the palette
+- Break and place blocks with raycast targeting; middle click picks the looked-at block; wheel and number keys cycle the palette; synthesized break/place tones; hold left mouse to keep breaking; fading debris particles on break
 - Save/load with F5/F9 to world.save, on-screen toasts, minimap with player dot, FPS and chunk counters, underwater tint, startup title screen, pause, help overlay
 
 ## Run
