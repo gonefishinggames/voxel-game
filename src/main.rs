@@ -31,7 +31,7 @@ const WATER_FLOW_MAX_CELLS_PER_TICK: usize = 256;
 const PERF_LOG_INTERVAL_SECONDS: f32 = 5.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water }
+enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus }
 
 impl Block {
     fn color(self) -> Color {
@@ -49,6 +49,7 @@ impl Block {
             Block::Lava => Color::new(0.95, 0.42, 0.08, 1.0),
             Block::Snow => Color::new(0.95, 0.97, 1.0, 1.0),
             Block::Water => Color::new(0.2, 0.45, 0.9, 0.55),
+            Block::Cactus => Color::new(0.24, 0.52, 0.22, 1.0),
         }
     }
     fn solid(self) -> bool { self != Block::Air && self != Block::Water }
@@ -57,7 +58,7 @@ impl Block {
         Some(match id {
             0 => Block::Air, 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone,
             4 => Block::Sand, 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks,
-            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water,
+            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, 13 => Block::Cactus,
             _ => return None,
         })
     }
@@ -256,6 +257,15 @@ impl World {
                         let y = height + t;
                         if y < WORLD_H && blocks[Self::idx(x, y, z)] == Block::Air {
                             blocks[Self::idx(x, y, z)] = Block::Stone;
+                        }
+                    }
+                }
+                if desert && surface == Block::Sand && hash2(x * 13 + 5, z * 17 + 9) > 0.96 {
+                    let h = 2 + (hash2(x * 19 + 3, z * 23 + 7) * 2.0) as i32;
+                    for t in 0..h {
+                        let y = height + t;
+                        if y < WORLD_H && blocks[Self::idx(x, y, z)] == Block::Air {
+                            blocks[Self::idx(x, y, z)] = Block::Cactus;
                         }
                     }
                 }
@@ -459,7 +469,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
     let ny = (WORLD_H - y0).min(CHUNK) / scale;
     let nz = (WORLD_D - z0).min(CHUNK) / scale;
     let get = |i: i32, j: i32, k: i32| -> Block {
-        let mut counts = [0u32; 13];
+        let mut counts = [0u32; 14];
         for dz in 0..scale {
             for dy in 0..scale {
                 for dx in 0..scale {
@@ -474,7 +484,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
             if n > best_n { best_n = n; best = match id {
                 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone, 4 => Block::Sand,
                 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks, 8 => Block::Brick,
-                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, _ => Block::Air,
+                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, 13 => Block::Cactus, _ => Block::Air,
             }; }
         }
         best
@@ -1050,6 +1060,28 @@ mod tests {
             }
         }
         assert!(found, "expected at least one Stone outcrop above a Grass column");
+    }
+
+    #[test]
+    fn cactus_from_id_roundtrip() {
+        assert_eq!(Block::from_id(13), Some(Block::Cactus));
+        assert_eq!(Block::Cactus.id(), 13);
+    }
+
+    #[test]
+    fn generated_world_contains_cactus() {
+        let w = World::generate();
+        let mut found = false;
+        for y in 0..WORLD_H {
+            for x in 0..WORLD_W {
+                for z in 0..WORLD_D {
+                    if w.get(x, y, z) == Block::Cactus { found = true; break; }
+                }
+                if found { break; }
+            }
+            if found { break; }
+        }
+        assert!(found, "expected at least one Cactus in generated world");
     }
 
     #[test]
