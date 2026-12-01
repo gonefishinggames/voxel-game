@@ -33,6 +33,8 @@ const WATER_FLOW_MAX_CELLS_PER_TICK: usize = 256;
 const WATER_FLOW_MAX_DISTANCE: u8 = 5;
 const PERF_LOG_INTERVAL_SECONDS: f32 = 5.0;
 const TOAST_SECONDS: f32 = 2.5;
+const DEBRIS_PER_BREAK: usize = 6;
+const DEBRIS_LIFETIME: f32 = 0.6;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus, Flower }
@@ -953,6 +955,35 @@ fn palette_index_of(palette: &[(Block, &str)], block: Block) -> Option<usize> {
     palette.iter().position(|(b, _)| *b == block)
 }
 
+struct DebrisParticle {
+    pos: Vec3,
+    vel: Vec3,
+    life: f32,
+    color: Color,
+}
+
+fn spawn_debris(particles: &mut Vec<DebrisParticle>, center: Vec3, color: Color) {
+    for i in 0..DEBRIS_PER_BREAK {
+        let angle = i as f32 / DEBRIS_PER_BREAK as f32 * std::f32::consts::TAU;
+        let speed = 2.0 + (i % 3) as f32 * 0.6;
+        particles.push(DebrisParticle {
+            pos: center,
+            vel: vec3(angle.cos() * speed, 2.5 + (i % 2) as f32, angle.sin() * speed),
+            life: DEBRIS_LIFETIME,
+            color,
+        });
+    }
+}
+
+fn update_debris(particles: &mut Vec<DebrisParticle>, dt: f32) {
+    for p in particles.iter_mut() {
+        p.vel.y -= 12.0 * dt;
+        p.pos += p.vel * dt;
+        p.life -= dt;
+    }
+    particles.retain(|p| p.life > 0.0);
+}
+
 fn conf() -> Conf {
     Conf {
         window_title: "Voxel Game".to_string(),
@@ -1019,6 +1050,7 @@ fn main() {
     let mut last_place = 0.0f64;
     let mut elapsed = 0.0f32;
     let mut water_timer = 0.0f32;
+    let mut debris: Vec<DebrisParticle> = Vec::new();
     let mut perf_timer = 0.0f32;
     let mut perf_frames = 0u32;
     let mut perf_dt = 0.0f32;
@@ -1062,6 +1094,7 @@ fn main() {
             let tick_ms = tick_start.elapsed().as_secs_f32() * 1000.0;
             if tick_ms > perf_water_max_ms { perf_water_max_ms = tick_ms; }
         }
+        update_debris(&mut debris, dt);
         let time_of_day = (elapsed / DAY_LENGTH_SECONDS).rem_euclid(1.0);
         clear_background(sky_color_at_time_of_day(time_of_day));
 
@@ -1224,11 +1257,13 @@ fn main() {
         let now = get_time();
         if was_started && !paused && is_mouse_button_down(MouseButton::Left) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
+                let broken_color = world.get(hx, hy, hz).color();
                 let above = world.get(hx, hy + 1, hz);
                 let beside_water = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| world.get(hx + dx, hy, hz + dz) == Block::Water);
                 world.set(hx, hy, hz, broken_cell_becomes(above, beside_water, hy <= SEA_LEVEL_Y));
                 chunks.rebuild_around(&world, hx, hy, hz);
                 last_break = now;
+                spawn_debris(&mut debris, vec3(hx as f32 + 0.5, hy as f32 + 0.5, hz as f32 + 0.5), broken_color);
                 if let Some(sound) = &break_sound {
                     play_sound(sound, PlaySoundParams { looped: false, volume: 0.4 });
                 }
@@ -1296,6 +1331,12 @@ fn main() {
 
         if let Some((hx, hy, hz, _)) = hit {
             draw_cube_wires(vec3(hx as f32 + 0.5, hy as f32 + 0.5, hz as f32 + 0.5), vec3(1.02, 1.02, 1.02), WHITE);
+        }
+
+        for p in &debris {
+            let alpha = (p.life / DEBRIS_LIFETIME).clamp(0.0, 1.0);
+            let color = Color::new(p.color.r, p.color.g, p.color.b, alpha);
+            draw_cube(p.pos, vec3(0.18, 0.18, 0.18), None, color);
         }
 
         // 2D HUD
@@ -2062,4 +2103,26 @@ mod tests {
         assert!(parse_player_state("1 2 3 4 5 6 7").is_none());
         assert!(parse_player_state("a b c d e f").is_none());
     }
+
+    #[test]
+    fn debris_spawns_and_expires() {
+        let mut particles = Vec::new();
+        spawn_debris(&mut particles, vec3(1.0, 2.0, 3.0), WHITE);
+        assert_eq!(particles.len(), DEBRIS_PER_BREAK);
+        update_debris(&mut particles, DEBRIS_LIFETIME + 0.1);
+        assert!(particles.is_empty());
+    }
+
+    #[test]
+    fn debris_falls_under_gravity() {
+        let mut particles = vec![DebrisParticle {
+            pos: vec3(0.0, 10.0, 0.0),
+            vel: vec3(0.0, 0.0, 0.0),
+            life: 1.0,
+            color: WHITE,
+        }];
+        update_debris(&mut particles, 0.1);
+        assert!(particles[0].pos.y < 10.0);
+    }
 }
+
