@@ -798,6 +798,11 @@ fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     ((current as isize + delta) % len as isize + len as isize) as usize % len
 }
 
+#[allow(dead_code)]
+fn palette_index_of(palette: &[(Block, &str)], block: Block) -> Option<usize> {
+    palette.iter().position(|(b, _)| *b == block)
+}
+
 fn conf() -> Conf {
     Conf {
         window_title: "Voxel Game".to_string(),
@@ -1532,6 +1537,13 @@ mod tests {
         assert_eq!(cycle_selection(3, 2, 9), 5);
         assert_eq!(cycle_selection(3, -5, 9), 7);
         assert_eq!(cycle_selection(0, 1, 0), 0);
+    }
+
+    #[test]
+    fn palette_index_of_finds_block() {
+        let palette = vec![(Block::Grass, "Grass"), (Block::Stone, "Stone")];
+        assert_eq!(palette_index_of(&palette, Block::Stone), Some(1));
+        assert_eq!(palette_index_of(&palette, Block::Water), None);
     }
 
     #[test]
