@@ -1142,6 +1142,10 @@ fn main() {
         // 2D HUD
         set_default_camera();
         let (sw, sh) = (screen_width(), screen_height());
+        let night = night_factor_at_time_of_day(time_of_day);
+        if night > 0.01 {
+            draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.02, 0.08, 0.55 * night));
+        }
         let eye_in_water = world.get(player.pos.x.floor() as i32, player.pos.y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
         if let Some(tint) = underwater_tint(eye_in_water) {
             draw_rectangle(0.0, 0.0, sw, sh, tint);
