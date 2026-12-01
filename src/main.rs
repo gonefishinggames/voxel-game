@@ -81,6 +81,10 @@ fn broken_cell_becomes(above: Block, beside_water: bool, below_sea_level: bool) 
 }
 
 
+fn paused_overlay_visible(started: bool, paused: bool) -> bool {
+    started && paused
+}
+
 fn underwater_tint(eye_in_water: bool) -> Option<Color> {
     if eye_in_water {
         Some(Color::new(0.05, 0.25, 0.55, 0.35))
@@ -751,6 +755,7 @@ fn main() {
     let mut toast: Option<(String, f32)> = None;
     let mut started = false;
     let mut fly_mode = false;
+    let mut paused = false;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
     camera.z_far = 200.0;
@@ -770,11 +775,11 @@ fn main() {
     loop {
         let dt = get_frame_time().min(0.05);
         elapsed += dt;
-        water_timer += dt;
+        if !paused { water_timer += dt; }
         perf_timer += dt;
         perf_frames += 1;
         perf_dt += dt;
-        if water_timer >= WATER_FLOW_TICK_SECONDS {
+        if !paused && water_timer >= WATER_FLOW_TICK_SECONDS {
             water_timer -= WATER_FLOW_TICK_SECONDS;
             let tick_start = Instant::now();
             let water: Vec<(i32, i32, i32)> = world.water_cells.iter().copied().collect();
@@ -867,6 +872,7 @@ fn main() {
         if is_key_pressed(KeyCode::Key9) { selected_idx = 8; }
         if is_key_pressed(KeyCode::Key0) { selected_idx = 9; }
         if is_key_pressed(KeyCode::H) { show_help = !show_help; }
+        if is_key_pressed(KeyCode::P) { paused = !paused; }
         if is_key_pressed(KeyCode::F) { fly_mode = !fly_mode; }
         let (_, wheel_y) = mouse_wheel();
         if wheel_y != 0.0 {
@@ -876,46 +882,48 @@ fn main() {
         let selected_name = palette[selected_idx].1;
         let selected_color = selected_block.color();
 
-        let md = mouse_delta_position();
-        player.yaw -= md.x * 0.003;
-        player.pitch -= md.y * 0.003;
-        player.pitch = player.pitch.clamp(-1.5, 1.5);
+        if !paused {
+            let md = mouse_delta_position();
+            player.yaw -= md.x * 0.003;
+            player.pitch -= md.y * 0.003;
+            player.pitch = player.pitch.clamp(-1.5, 1.5);
 
-        let forward = vec3(-player.yaw.sin(), 0.0, -player.yaw.cos());
-        let right = vec3(player.yaw.cos(), 0.0, -player.yaw.sin());
-        let mut move_dir = vec3(0.0, 0.0, 0.0);
-        if is_key_down(KeyCode::W) { move_dir += forward; }
-        if is_key_down(KeyCode::S) { move_dir -= forward; }
-        if is_key_down(KeyCode::D) { move_dir += right; }
-        if is_key_down(KeyCode::A) { move_dir -= right; }
-        if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
-        let feet_y = player.pos.y - 0.9;
-        let in_water = world.get(player.pos.x.floor() as i32, feet_y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
-        let mut speed = if fly_mode { FLY_SPEED } else { horizontal_speed_for(is_key_down(KeyCode::LeftShift)) };
-        if in_water && !fly_mode { speed *= WATER_MOVE_FACTOR; }
-        player.vel.x = move_dir.x * speed;
-        player.vel.z = move_dir.z * speed;
-        let want_up = is_key_down(KeyCode::Space);
-        if fly_mode {
-            player.vel.y = fly_vertical_velocity(want_up, is_key_down(KeyCode::LeftControl));
-            player.on_ground = false;
-        } else {
-            player.vel.y = water_gravity_step(player.vel.y, dt, in_water, want_up, player.on_ground);
-            if want_up && (in_water || player.on_ground) { player.on_ground = false; }
-        }
+            let forward = vec3(-player.yaw.sin(), 0.0, -player.yaw.cos());
+            let right = vec3(player.yaw.cos(), 0.0, -player.yaw.sin());
+            let mut move_dir = vec3(0.0, 0.0, 0.0);
+            if is_key_down(KeyCode::W) { move_dir += forward; }
+            if is_key_down(KeyCode::S) { move_dir -= forward; }
+            if is_key_down(KeyCode::D) { move_dir += right; }
+            if is_key_down(KeyCode::A) { move_dir -= right; }
+            if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
+            let feet_y = player.pos.y - 0.9;
+            let in_water = world.get(player.pos.x.floor() as i32, feet_y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
+            let mut speed = if fly_mode { FLY_SPEED } else { horizontal_speed_for(is_key_down(KeyCode::LeftShift)) };
+            if in_water && !fly_mode { speed *= WATER_MOVE_FACTOR; }
+            player.vel.x = move_dir.x * speed;
+            player.vel.z = move_dir.z * speed;
+            let want_up = is_key_down(KeyCode::Space);
+            if fly_mode {
+                player.vel.y = fly_vertical_velocity(want_up, is_key_down(KeyCode::LeftControl));
+                player.on_ground = false;
+            } else {
+                player.vel.y = water_gravity_step(player.vel.y, dt, in_water, want_up, player.on_ground);
+                if want_up && (in_water || player.on_ground) { player.on_ground = false; }
+            }
 
-        let new_pos = player.pos + player.vel * dt;
-        if !Player::collides(&world, new_pos.x, player.pos.y, player.pos.z) { player.pos.x = new_pos.x; }
-        if !Player::collides(&world, player.pos.x, player.pos.y, new_pos.z) { player.pos.z = new_pos.z; }
-        if !Player::collides(&world, player.pos.x, new_pos.y, player.pos.z) {
-            player.pos.y = new_pos.y;
-            player.on_ground = false;
-        } else {
-            if player.vel.y < 0.0 { player.on_ground = true; }
-            player.vel.y = 0.0;
+            let new_pos = player.pos + player.vel * dt;
+            if !Player::collides(&world, new_pos.x, player.pos.y, player.pos.z) { player.pos.x = new_pos.x; }
+            if !Player::collides(&world, player.pos.x, player.pos.y, new_pos.z) { player.pos.z = new_pos.z; }
+            if !Player::collides(&world, player.pos.x, new_pos.y, player.pos.z) {
+                player.pos.y = new_pos.y;
+                player.on_ground = false;
+            } else {
+                if player.vel.y < 0.0 { player.on_ground = true; }
+                player.vel.y = 0.0;
+            }
+            let feet = player.pos.y - 0.9;
+            if Player::collides(&world, player.pos.x, feet - 0.05, player.pos.z) { player.on_ground = true; }
         }
-        let feet = player.pos.y - 0.9;
-        if Player::collides(&world, player.pos.x, feet - 0.05, player.pos.z) { player.on_ground = true; }
 
         let eye = player.pos;
         let dir = vec3(
@@ -933,7 +941,7 @@ fn main() {
         let hit = raycast(&world, eye, dir, VIEW_DIST as f32);
 
         let now = get_time();
-        if was_started && is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
+        if was_started && !paused && is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
                 let above = world.get(hx, hy + 1, hz);
                 let beside_water = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| world.get(hx + dx, hy, hz + dz) == Block::Water);
@@ -942,7 +950,7 @@ fn main() {
                 last_break = now;
             }
         }
-        if was_started && is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
+        if was_started && !paused && is_mouse_button_pressed(MouseButton::Right) && now - last_place > 0.25 {
             if let Some((hx, hy, hz, face)) = hit {
                 let nx = hx as f32 + 0.5 + face.x;
                 let ny = hy as f32 + 0.5 + face.y;
@@ -1014,12 +1022,20 @@ fn main() {
             let start_x = sw / 2.0 - (start.chars().count() as f32 * start_size * 0.55) / 2.0;
             draw_text(start, start_x, sh * 0.45, start_size, WHITE);
             let hint1 = "WASD move   Space jump   F fly   Shift sprint";
-            let hint2 = "H controls   F5 save   F9 load   Esc quit";
+            let hint2 = "H controls   F5 save   F9 load   P pause   Esc quit";
             let hint_size = 18.0;
             let hint1_x = sw / 2.0 - (hint1.chars().count() as f32 * hint_size * 0.55) / 2.0;
             let hint2_x = sw / 2.0 - (hint2.chars().count() as f32 * hint_size * 0.55) / 2.0;
             draw_text(hint1, hint1_x, sh * 0.55, hint_size, WHITE);
             draw_text(hint2, hint2_x, sh * 0.62, hint_size, WHITE);
+        }
+
+        if paused_overlay_visible(started, paused) {
+            draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.4));
+            let paused_text = "PAUSED";
+            let paused_size = 40.0;
+            let paused_x = sw / 2.0 - (paused_text.chars().count() as f32 * paused_size * 0.55) / 2.0;
+            draw_text(paused_text, paused_x, sh * 0.45, paused_size, WHITE);
         }
 
         if let Some((ref text, remaining)) = toast {
@@ -1042,7 +1058,7 @@ fn main() {
                 "WASD - move   Shift - sprint   Space - jump   F - fly",
                 "Left click - break   Right click - place",
                 "1-9,0 - pick block   Mouse wheel - cycle",
-                "F5 - save   F9 - load   H - toggle help   Esc - quit",
+                "F5 - save   F9 - load   H - toggle help   P - pause   Esc - quit",
             ];
             for (i, line) in lines.iter().enumerate() {
                 draw_text(line, px + 20.0, py + 90.0 + i as f32 * 40.0, 18.0, WHITE);
@@ -1102,6 +1118,14 @@ mod tests {
     fn underwater_tint_some_in_water_none_otherwise() {
         assert!(underwater_tint(true).is_some());
         assert!(underwater_tint(false).is_none());
+    }
+
+    #[test]
+    fn paused_overlay_visible_requires_started_and_paused() {
+        assert!(!paused_overlay_visible(false, false));
+        assert!(!paused_overlay_visible(false, true));
+        assert!(!paused_overlay_visible(true, false));
+        assert!(paused_overlay_visible(true, true));
     }
 
     #[test]
