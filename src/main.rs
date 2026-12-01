@@ -101,6 +101,20 @@ fn underwater_tint(eye_in_water: bool) -> Option<Color> {
     }
 }
 
+#[allow(dead_code)]
+const MINIMAP_SIZE: usize = 128;
+
+#[allow(dead_code)]
+fn minimap_cell_color(world: &World, mx: usize, my: usize) -> Color {
+    let x = (mx * (WORLD_W as usize / MINIMAP_SIZE)) as i32;
+    let z = (my * (WORLD_D as usize / MINIMAP_SIZE)) as i32;
+    for y in (0..WORLD_H).rev() {
+        let b = world.get(x, y, z);
+        if b != Block::Air { return b.color(); }
+    }
+    Color::new(0.06, 0.06, 0.12, 1.0)
+}
+
 fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, water_tick_max_ms: f32) -> String {
     format!("perf: avg frame {:.2} ms over {} frames, fps {:.1}, chunks drawn {}, water tick max {:.2} ms",
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
@@ -1101,6 +1115,18 @@ mod tests {
     fn perf_line_formats_expected_shape() {
         let line = perf_line(8.25, 100, 60.0, 42, 1.5);
         assert_eq!(line, "perf: avg frame 8.25 ms over 100 frames, fps 60.0, chunks drawn 42, water tick max 1.50 ms");
+    }
+
+    #[test]
+    fn minimap_cell_color_samples_top_block() {
+        let mut w = World::empty();
+        w.set(0, 0, 0, Block::Grass);
+        w.set(0, 1, 0, Block::Stone);
+        assert_eq!(minimap_cell_color(&w, 0, 0), Block::Stone.color());
+        assert_eq!(minimap_cell_color(&World::empty(), 5, 5), Color::new(0.06, 0.06, 0.12, 1.0));
+        let mut w2 = World::empty();
+        w2.set(0, 0, 0, Block::Water);
+        assert_eq!(minimap_cell_color(&w2, 0, 0), Block::Water.color());
     }
 
     #[test]
