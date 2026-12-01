@@ -7,7 +7,7 @@ A Minecraft-like voxel game in Rust, built with [macroquad](https://crates.io/cr
 - World 256×64×256 blocks, 16³ chunks (16×4×16 = 1024 chunks), greedy meshing, three LOD levels per chunk, distance + frustum culling
 - 14 block types: Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus, Flower
 - Procedural terrain: fBm heightmap with continent noise for mountains and lowlands, sand beaches, deserts with cacti, snow peaks, stone outcrops, oak and pine trees, flowers, underground caves with rare lava
-- Water: sea level fill, waterfalls, bounded side spread, holes broken beside water below sea level fill in
+- Water: sea level fill, waterfalls, side fill on break, bounded multi-level spread (water flows sideways at any height, at most five cells from a source); holes broken beside water below sea level fill in
 - Day/night cycle: sky colour, sun and moon arcs, stars at night, drifting cloud layer
 - Player: walking, sprinting, jumping, swimming (slower, buoyant, Space to rise), fly mode, AABB collision, respawn when leaving the world
 - Break and place blocks with raycast targeting; middle click picks the looked-at block; wheel and number keys cycle the palette; synthesized break/place tones
