@@ -172,6 +172,11 @@ fn desert_field(x: i32, z: i32) -> f32 {
     (fbm(x as f32 / 64.0, z as f32 / 64.0) / 0.9375).clamp(0.0, 1.0)
 }
 
+fn terrain_height_for(surface_noise: f32, continent_noise: f32) -> i32 {
+    let amplitude = 26.0 * (0.4 + 1.2 * continent_noise.clamp(0.0, 1.0));
+    (8.0 + surface_noise * amplitude).clamp(1.0, (WORLD_H - 2) as f32) as i32
+}
+
 fn voxels_to_save_bytes(voxels: &[Block]) -> Vec<u8> {
     voxels.iter().map(|b| b.id() as u8).collect()
 }
@@ -228,7 +233,8 @@ impl World {
                 let nx = x as f32 / WORLD_W as f32 * 10.0;
                 let nz = z as f32 / WORLD_D as f32 * 10.0;
                 let h = fbm(nx, nz);
-                let height = 8 + (h * 26.0) as i32;
+                let c = fbm(nx * 0.35 + 100.0, nz * 0.35 + 100.0);
+                let height = terrain_height_for(h, c);
                 let sand_level = 12;
                 let desert = desert_field(x, z) > DESERT_THRESHOLD;
                 for y in 0..height {
@@ -978,6 +984,23 @@ mod tests {
                 let z = (j * 4) as i32;
                 let v = desert_field(x, z);
                 assert!((0.0..=1.0).contains(&v), "desert_field({}, {}) = {}", x, z, v);
+            }
+        }
+    }
+
+    #[test]
+    fn terrain_height_higher_with_higher_continent_noise() {
+        let low = terrain_height_for(0.5, 0.0);
+        let high = terrain_height_for(0.5, 1.0);
+        assert!(high > low, "expected high continent height > low, got {} vs {}", high, low);
+    }
+
+    #[test]
+    fn terrain_height_within_bounds() {
+        for &sn in &[0.0, 0.5, 1.0] {
+            for &cn in &[0.0, 0.5, 1.0] {
+                let h = terrain_height_for(sn, cn);
+                assert!(h >= 1 && h < WORLD_H - 1, "height {} out of bounds (sn={}, cn={})", h, sn, cn);
             }
         }
     }
