@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headless browser smoke test for the voxel game web build.
-// Usage: node scripts/webcheck.mjs [url] [screenshot.png] [--gpu] [--hold-ms=N] [--width=W] [--height=H] [--require-no-errors]
+// Usage: node scripts/webcheck.mjs [url] [screenshot.png] [--gpu] [--hold-ms=N] [--cpu-throttle=N] [--width=W] [--height=H] [--require-no-errors]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ const positional = [];
 let requireNoErrors = false;
 let gpu = false;
 let holdMs = 0;
+let cpuThrottle = 0;
 let mobile = false;
 let width = 1280;
 let height = 720;
@@ -20,6 +21,11 @@ for (const a of args) {
   if (a === '--gpu') { gpu = true; continue; }
   if (a === '--mobile') { mobile = true; continue; }
   if (a.startsWith('--hold-ms=')) { holdMs = parseInt(a.slice('--hold-ms='.length), 10) || 0; continue; }
+  if (a.startsWith('--cpu-throttle=')) {
+    const n = parseInt(a.slice('--cpu-throttle='.length), 10);
+    if (!Number.isInteger(n) || n < 0) { console.error('invalid --cpu-throttle value'); process.exit(1); }
+    cpuThrottle = n; continue;
+  }
   if (a.startsWith('--width=')) { width = parseInt(a.slice('--width='.length), 10) || 1280; continue; }
   if (a.startsWith('--height=')) { height = parseInt(a.slice('--height='.length), 10) || 720; continue; }
   if (a.startsWith('--')) { console.error('unknown flag:', a); process.exit(1); }
@@ -115,9 +121,13 @@ try {
   if (mobile) {
     await send('Emulation.setDeviceMetricsOverride', {
       width, height, deviceScaleFactor: 3, mobile: true,
-      screenOrientation: { type: 'portraitPrimary', angle: 0 },
+      screenOrientation: { type: height >= width ? 'portraitPrimary' : 'landscapePrimary', angle: 0 },
     });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
+
+  if (cpuThrottle > 0) {
+    await send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
   }
 
   await send('Page.navigate', { url: URL_TARGET });
@@ -228,6 +238,7 @@ try {
   console.log('--- webcheck report ---');
   console.log('url:', URL_TARGET);
   if (mobile) console.log('mobile: yes');
+  if (cpuThrottle > 0) console.log('cpuThrottle:', cpuThrottle);
   console.log('title:', canvasInfo?.title ?? '(none)');
   console.log('final title:', finalTitle);
   console.log('canvas:', canvasInfo ? `${canvasInfo.w}x${canvasInfo.h}` : 'MISSING');

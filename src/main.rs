@@ -167,6 +167,10 @@ fn toast_layout(text_len: usize, sw: f32, sh: f32) -> (f32, f32, f32, f32) {
     (x, y, w, h)
 }
 
+fn touch_toast_y(sh: f32) -> f32 {
+    (sh * 0.24).max(90.0)
+}
+
 fn start_on_click(left: bool, right: bool) -> bool {
     left || right
 }
@@ -1646,7 +1650,12 @@ fn main() {
         }
 
         if let Some((ref text, remaining)) = toast {
-            let (tx, ty, tw, th) = toast_layout(text.chars().count(), sw, sh);
+            let (tx, ty, tw, th) = if touch_mode {
+                let w = (text.chars().count() as f32 * 10.0 + 24.0).min(sw - 20.0);
+                (sw / 2.0 - w / 2.0, touch_toast_y(sh), w, 36.0)
+            } else {
+                toast_layout(text.chars().count(), sw, sh)
+            };
             draw_rectangle(tx, ty, tw, th, Color::new(0.0, 0.0, 0.0, 0.7));
             draw_text(text, tx + 12.0, ty + 24.0, 18.0, WHITE);
             let new_remaining = toast_remaining_after_tick(remaining, dt);
@@ -1849,6 +1858,23 @@ mod tests {
     fn toast_remaining_after_tick_decreases_and_clamps() {
         assert!((toast_remaining_after_tick(2.5, 0.5) - 2.0).abs() < 1e-6);
         assert_eq!(toast_remaining_after_tick(0.1, 0.5), 0.0);
+    }
+
+    #[test]
+    fn touch_toast_does_not_overlap_controls() {
+        let sw = 390.0; let sh = 844.0;
+        let l = touch_ui_layout(sw, sh);
+        let y = touch_toast_y(sh);
+        let toast_bottom = y + 36.0;
+        let circles = [
+            (l.joystick_center, l.joystick_radius),
+            (l.jump_center, l.jump_radius),
+            (l.place_center, l.place_radius),
+            (l.break_center, l.break_radius),
+        ];
+        for (c, r) in circles {
+            assert!(toast_bottom <= c.y - r, "toast bottom {} overlaps circle top {}", toast_bottom, c.y - r);
+        }
     }
 
     #[test]
