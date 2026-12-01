@@ -1,7 +1,7 @@
 # voxel-game STATE
 
 ## Next
-- Perf: ~8 ms frame, 121 fps, 286 chunks under Xvfb (software GL, relative only). Water tick now applies all sets then rebuilds each 3x3x3 neighborhood once (Chunks::rebuild_cells; equivalence tested).
+- Perf (Xvfb software GL, relative only): ~13-16 ms frame, 64-76 fps, ~290 chunks at 1280x720 after HUD tint + puffy clouds + caves; water tick max <0.1 ms (batched rebuilds via Chunks::rebuild_cells, equivalence tested). Re-measure after render changes.
 - Water: sea fill, falls, bounded sea-level spread, side fill on break. No distance-decayed flow (no real sim); below-sea caves are flooded by the generation fill.
 - Demo polish ideas: water-surface shimmer, ambient occlusion, small structures, more cloud variety.
 - Round workflow: `pifleet run --profile inkling --worktree` -> review `pifleet diff` -> `pifleet land` -> test -> commit.
