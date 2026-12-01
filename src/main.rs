@@ -1222,7 +1222,7 @@ fn main() {
         let hit = raycast(&world, eye, dir, VIEW_DIST as f32);
 
         let now = get_time();
-        if was_started && !paused && is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
+        if was_started && !paused && is_mouse_button_down(MouseButton::Left) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
                 let above = world.get(hx, hy + 1, hz);
                 let beside_water = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| world.get(hx + dx, hy, hz + dz) == Block::Water);
