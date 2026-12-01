@@ -85,7 +85,6 @@ fn paused_overlay_visible(started: bool, paused: bool) -> bool {
     started && paused
 }
 
-#[allow(dead_code)]
 fn fell_out_of_world(pos: Vec3) -> bool {
     pos.y < -5.0
         || pos.x < -8.0
@@ -932,6 +931,10 @@ fn main() {
             }
             let feet = player.pos.y - 0.9;
             if Player::collides(&world, player.pos.x, feet - 0.05, player.pos.z) { player.on_ground = true; }
+            if fell_out_of_world(player.pos) {
+                player = Player::new(&world);
+                toast = Some(("Returned to spawn".to_string(), TOAST_SECONDS));
+            }
         }
 
         let eye = player.pos;
