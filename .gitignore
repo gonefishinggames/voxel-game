@@ -2,3 +2,5 @@ target/
 world.save
 screenshot.png
 world.state
+__pycache__/
+web/voxel-game.wasm

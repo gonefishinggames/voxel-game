@@ -46,3 +46,16 @@ cargo run --release
 ```sh
 cargo test
 ```
+
+## Browser (WebAssembly)
+
+Prerequisites: Rust with the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`).
+
+```sh
+bash scripts/build-web.sh
+python3 scripts/serve-web.py
+```
+
+Open http://127.0.0.1:8000 in a browser. Click the canvas to capture the mouse (the game requests pointer lock; browsers deny it without a user gesture, so click first). Esc releases the pointer lock.
+
+Troubleshooting: if the build fails with "target 'wasm32-unknown-unknown' is not installed", run `rustup target add wasm32-unknown-unknown` and re-run the build.
