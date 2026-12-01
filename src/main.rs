@@ -258,7 +258,6 @@ fn desert_field(x: i32, z: i32) -> f32 {
     (fbm(x as f32 / 64.0, z as f32 / 64.0) / 0.9375).clamp(0.0, 1.0)
 }
 
-#[allow(dead_code)]
 fn cave_carved(x: i32, y: i32, z: i32, surface_height: i32) -> bool {
     if y < SEA_LEVEL_Y + 3 || y > surface_height - 5 {
         return false;
@@ -343,6 +342,11 @@ impl World {
                         Block::Stone
                     };
                     blocks[Self::idx(x, y, z)] = b;
+                }
+                for cy in (SEA_LEVEL_Y + 3)..height {
+                    if cave_carved(x, cy, z, height) {
+                        blocks[Self::idx(x, cy, z)] = Block::Air;
+                    }
                 }
                 let surface = if height > 0 { blocks[Self::idx(x, height - 1, z)] } else { Block::Air };
                 if surface == Block::Grass && hash2(x * 5 + 19, z * 11 + 2) > 0.975 {
@@ -1420,6 +1424,26 @@ mod tests {
             if found { break; }
         }
         assert!(found, "expected at least one Flower in generated world");
+    }
+
+    #[test]
+    fn generated_world_has_underground_caves() {
+        let w = World::generate();
+        let mut found = false;
+        'outer: for y in (SEA_LEVEL_Y + 3)..(WORLD_H - 5) {
+            for x in 0..WORLD_W {
+                for z in 0..WORLD_D {
+                    if w.get(x, y, z) == Block::Air
+                        && w.get(x, y + 1, z).solid()
+                        && w.get(x, y - 1, z).solid()
+                    {
+                        found = true;
+                        break 'outer;
+                    }
+                }
+            }
+        }
+        assert!(found, "expected at least one underground cave pocket");
     }
 
     #[test]
