@@ -687,16 +687,39 @@ struct Player {
     on_ground: bool,
 }
 
+fn column_top_y(world: &World, x: i32, z: i32) -> i32 {
+    let mut y = WORLD_H - 1;
+    while y > 0 && world.get(x, y, z) == Block::Air { y -= 1; }
+    y
+}
+
+fn initial_spawn_yaw(world: &World) -> f32 {
+    let cx = WORLD_W / 2;
+    let cz = WORLD_D / 2;
+    let mut best_yaw = 0.0f32;
+    let mut best_top = -1;
+    for k in 0..4 {
+        let yaw = k as f32 * std::f32::consts::FRAC_PI_2;
+        let sx = (cx as f32 - yaw.sin() * 12.0).round() as i32;
+        let sz = (cz as f32 - yaw.cos() * 12.0).round() as i32;
+        let top = column_top_y(world, sx, sz);
+        if top > best_top {
+            best_top = top;
+            best_yaw = yaw;
+        }
+    }
+    best_yaw
+}
+
 impl Player {
     fn new(world: &World) -> Self {
         let cx = WORLD_W / 2;
         let cz = WORLD_D / 2;
-        let mut y = WORLD_H - 1;
-        while y > 0 && world.get(cx, y, cz) == Block::Air { y -= 1; }
+        let y = column_top_y(world, cx, cz);
         Player {
             pos: vec3(cx as f32 + 0.5, y as f32 + 1.9, cz as f32 + 0.5),
             vel: vec3(0.0, 0.0, 0.0),
-            yaw: 0.0,
+            yaw: initial_spawn_yaw(world),
             pitch: 0.0,
             on_ground: false,
         }
@@ -1868,5 +1891,21 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn initial_spawn_yaw_faces_highest_neighbor() {
+        let world = World::generate();
+        let yaw = initial_spawn_yaw(&world);
+        assert!((0.0..std::f32::consts::TAU).contains(&yaw));
+        let cx = WORLD_W / 2;
+        let cz = WORLD_D / 2;
+        let chosen_x = (cx as f32 - yaw.sin() * 12.0).round() as i32;
+        let chosen_z = (cz as f32 - yaw.cos() * 12.0).round() as i32;
+        let chosen_top = column_top_y(&world, chosen_x, chosen_z);
+        for k in 0..4 {
+            let other = k as f32 * std::f32::consts::FRAC_PI_2;
+            let ox = (cx as f32 - other.sin() * 12.0).round() as i32;
+            let oz = (cz as f32 - other.cos() * 12.0).round() as i32;
+            assert!(chosen_top >= column_top_y(&world, ox, oz));
+        }
+    }
 }
-
