@@ -609,6 +609,12 @@ fn horizontal_speed_for(sprinting: bool) -> f32 {
     if sprinting { BASE_SPEED * SPRINT_MULTIPLIER } else { BASE_SPEED }
 }
 
+fn help_panel_layout(sw: f32, sh: f32) -> (f32, f32, f32, f32) {
+    let w = 460.0f32.min(sw - 20.0);
+    let h = 300.0f32.min(sh - 20.0);
+    (sw / 2.0 - w / 2.0, sh / 2.0 - h / 2.0, w, h)
+}
+
 fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     if len == 0 { return 0; }
     ((current as isize + delta) % len as isize + len as isize) as usize % len
@@ -641,6 +647,7 @@ fn main() {
         (Block::Lava, "Lava"), (Block::Snow, "Snow"), (Block::Water, "Water"),
     ];
     let mut selected_idx = 0usize;
+    let mut show_help = false;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
     camera.z_far = 200.0;
@@ -727,6 +734,7 @@ fn main() {
         if is_key_pressed(KeyCode::Key8) { selected_idx = 7; }
         if is_key_pressed(KeyCode::Key9) { selected_idx = 8; }
         if is_key_pressed(KeyCode::Key0) { selected_idx = 9; }
+        if is_key_pressed(KeyCode::H) { show_help = !show_help; }
         let (_, wheel_y) = mouse_wheel();
         if wheel_y != 0.0 {
             selected_idx = cycle_selection(selected_idx, if wheel_y > 0.0 { -1 } else { 1 }, palette.len());
@@ -847,6 +855,21 @@ fn main() {
         let chunks_text = format!("chunks drawn: {} / {}", chunks_drawn, total_chunks);
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
         draw_text(&chunks_text, sw - 190.0, 46.0, 16.0, WHITE);
+
+        if show_help {
+            let (px, py, pw, ph) = help_panel_layout(sw, sh);
+            draw_rectangle(px, py, pw, ph, Color::new(0.0, 0.0, 0.0, 0.8));
+            draw_text("Controls", px + 20.0, py + 40.0, 28.0, WHITE);
+            let lines = [
+                "WASD - move   Shift - sprint   Space - jump",
+                "Left click - break   Right click - place",
+                "1-9,0 - pick block   Mouse wheel - cycle",
+                "F5 - save   F9 - load   H - toggle help   Esc - quit",
+            ];
+            for (i, line) in lines.iter().enumerate() {
+                draw_text(line, px + 20.0, py + 90.0 + i as f32 * 40.0, 18.0, WHITE);
+            }
+        }
 
         if perf_timer >= PERF_LOG_INTERVAL_SECONDS {
             let avg_ms = if perf_frames > 0 { perf_dt / perf_frames as f32 * 1000.0 } else { 0.0 };
