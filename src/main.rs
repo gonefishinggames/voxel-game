@@ -70,8 +70,14 @@ fn placement_target_is_free(current: Block) -> bool {
     matches!(current, Block::Air | Block::Water)
 }
 
-fn broken_cell_becomes(above: Block) -> Block {
-    if above == Block::Water { Block::Water } else { Block::Air }
+fn broken_cell_becomes(above: Block, beside_water: bool, below_sea_level: bool) -> Block {
+    if above == Block::Water {
+        Block::Water
+    } else if beside_water && below_sea_level {
+        Block::Water
+    } else {
+        Block::Air
+    }
 }
 
 
@@ -930,7 +936,8 @@ fn main() {
         if was_started && is_mouse_button_pressed(MouseButton::Left) && now - last_break > 0.25 {
             if let Some((hx, hy, hz, _)) = hit {
                 let above = world.get(hx, hy + 1, hz);
-                world.set(hx, hy, hz, broken_cell_becomes(above));
+                let beside_water = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| world.get(hx + dx, hy, hz + dz) == Block::Water);
+                world.set(hx, hy, hz, broken_cell_becomes(above, beside_water, hy <= SEA_LEVEL_Y));
                 chunks.rebuild_around(&world, hx, hy, hz);
                 last_break = now;
             }
@@ -1184,8 +1191,16 @@ mod tests {
 
     #[test]
     fn broken_cell_becomes_water_above() {
-        assert_eq!(broken_cell_becomes(Block::Water), Block::Water);
-        assert_eq!(broken_cell_becomes(Block::Stone), Block::Air);
+        assert_eq!(broken_cell_becomes(Block::Water, false, false), Block::Water);
+        assert_eq!(broken_cell_becomes(Block::Stone, false, true), Block::Air);
+        assert_eq!(broken_cell_becomes(Block::Stone, true, true), Block::Water);
+        assert_eq!(broken_cell_becomes(Block::Stone, true, false), Block::Air);
+    }
+
+    #[test]
+    fn broken_cell_becomes_beside_water() {
+        assert_eq!(broken_cell_becomes(Block::Stone, true, true), Block::Water);
+        assert_eq!(broken_cell_becomes(Block::Stone, true, false), Block::Air);
     }
 
     #[test]
