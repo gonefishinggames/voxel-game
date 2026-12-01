@@ -85,6 +85,15 @@ fn paused_overlay_visible(started: bool, paused: bool) -> bool {
     started && paused
 }
 
+#[allow(dead_code)]
+fn fell_out_of_world(pos: Vec3) -> bool {
+    pos.y < -5.0
+        || pos.x < -8.0
+        || pos.x > WORLD_W as f32 + 8.0
+        || pos.z < -8.0
+        || pos.z > WORLD_D as f32 + 8.0
+}
+
 fn underwater_tint(eye_in_water: bool) -> Option<Color> {
     if eye_in_water {
         Some(Color::new(0.05, 0.25, 0.55, 0.35))
@@ -1126,6 +1135,16 @@ mod tests {
         assert!(!paused_overlay_visible(false, true));
         assert!(!paused_overlay_visible(true, false));
         assert!(paused_overlay_visible(true, true));
+    }
+
+    #[test]
+    fn fell_out_of_world_bounds() {
+        assert!(!fell_out_of_world(vec3(128.0, 30.0, 128.0)));
+        assert!(fell_out_of_world(vec3(128.0, -10.0, 128.0)));
+        assert!(fell_out_of_world(vec3(-9.0, 30.0, 128.0)));
+        assert!(fell_out_of_world(vec3(WORLD_W as f32 + 9.0, 30.0, 128.0)));
+        assert!(fell_out_of_world(vec3(128.0, 30.0, -9.0)));
+        assert!(fell_out_of_world(vec3(128.0, 30.0, WORLD_D as f32 + 9.0)));
     }
 
     #[test]
