@@ -32,7 +32,7 @@ const PERF_LOG_INTERVAL_SECONDS: f32 = 5.0;
 const TOAST_SECONDS: f32 = 2.5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus }
+enum Block { Air, Grass, Dirt, Stone, Sand, Wood, Leaves, Planks, Brick, Glass, Lava, Snow, Water, Cactus, Flower }
 
 impl Block {
     fn color(self) -> Color {
@@ -51,15 +51,16 @@ impl Block {
             Block::Snow => Color::new(0.95, 0.97, 1.0, 1.0),
             Block::Water => Color::new(0.2, 0.45, 0.9, 0.55),
             Block::Cactus => Color::new(0.24, 0.52, 0.22, 1.0),
+            Block::Flower => Color::new(0.85, 0.35, 0.55, 1.0),
         }
     }
-    fn solid(self) -> bool { self != Block::Air && self != Block::Water }
+    fn solid(self) -> bool { self != Block::Air && self != Block::Water && self != Block::Flower }
     fn id(self) -> usize { self as usize }
     fn from_id(id: u8) -> Option<Block> {
         Some(match id {
             0 => Block::Air, 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone,
             4 => Block::Sand, 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks,
-            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, 13 => Block::Cactus,
+            8 => Block::Brick, 9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, 13 => Block::Cactus, 14 => Block::Flower,
             _ => return None,
         })
     }
@@ -526,7 +527,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
     let ny = (WORLD_H - y0).min(CHUNK) / scale;
     let nz = (WORLD_D - z0).min(CHUNK) / scale;
     let get = |i: i32, j: i32, k: i32| -> Block {
-        let mut counts = [0u32; 14];
+        let mut counts = [0u32; 15];
         for dz in 0..scale {
             for dy in 0..scale {
                 for dx in 0..scale {
@@ -541,7 +542,7 @@ fn build_chunk_lod(world: &World, cx: i32, cy: i32, cz: i32, scale: i32) -> Mesh
             if n > best_n { best_n = n; best = match id {
                 1 => Block::Grass, 2 => Block::Dirt, 3 => Block::Stone, 4 => Block::Sand,
                 5 => Block::Wood, 6 => Block::Leaves, 7 => Block::Planks, 8 => Block::Brick,
-                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, 13 => Block::Cactus, _ => Block::Air,
+                9 => Block::Glass, 10 => Block::Lava, 11 => Block::Snow, 12 => Block::Water, 13 => Block::Cactus, 14 => Block::Flower, _ => Block::Air,
             }; }
         }
         best
@@ -1255,6 +1256,17 @@ mod tests {
     fn cactus_from_id_roundtrip() {
         assert_eq!(Block::from_id(13), Some(Block::Cactus));
         assert_eq!(Block::Cactus.id(), 13);
+    }
+
+    #[test]
+    fn flower_from_id_roundtrip() {
+        assert_eq!(Block::from_id(14), Some(Block::Flower));
+        assert_eq!(Block::Flower.id(), 14);
+    }
+
+    #[test]
+    fn flower_is_not_solid() {
+        assert!(!Block::Flower.solid());
     }
 
     #[test]
