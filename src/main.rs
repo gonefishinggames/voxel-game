@@ -345,7 +345,12 @@ impl World {
                 }
                 for cy in (SEA_LEVEL_Y + 3)..height {
                     if cave_carved(x, cy, z, height) {
-                        blocks[Self::idx(x, cy, z)] = Block::Air;
+                        let filled = if cy < 20 && hash2(x * 7 + 3, z * 11 + 5) > 0.97 {
+                            Block::Lava
+                        } else {
+                            Block::Air
+                        };
+                        blocks[Self::idx(x, cy, z)] = filled;
                     }
                 }
                 let surface = if height > 0 { blocks[Self::idx(x, height - 1, z)] } else { Block::Air };
@@ -1444,6 +1449,22 @@ mod tests {
             }
         }
         assert!(found, "expected at least one underground cave pocket");
+    }
+
+    #[test]
+    fn generated_world_has_cave_lava() {
+        let w = World::generate();
+        let mut found = false;
+        for y in (SEA_LEVEL_Y + 3)..20 {
+            for x in 0..WORLD_W {
+                for z in 0..WORLD_D {
+                    if w.get(x, y, z) == Block::Lava { found = true; break; }
+                }
+                if found { break; }
+            }
+            if found { break; }
+        }
+        assert!(found, "expected at least one Lava pocket in deep caves");
     }
 
     #[test]
