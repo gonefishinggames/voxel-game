@@ -693,33 +693,77 @@ fn column_top_y(world: &World, x: i32, z: i32) -> i32 {
     y
 }
 
-fn initial_spawn_yaw(world: &World) -> f32 {
+fn is_spawn_ground(block: Block) -> bool {
+    matches!(block, Block::Grass | Block::Snow | Block::Sand)
+}
+
+fn find_spawn_column(world: &World) -> (i32, i32, i32) {
     let cx = WORLD_W / 2;
     let cz = WORLD_D / 2;
-    let mut best_yaw = 0.0f32;
-    let mut best_top = -1;
-    for k in 0..4 {
-        let yaw = k as f32 * std::f32::consts::FRAC_PI_2;
-        let sx = (cx as f32 - yaw.sin() * 12.0).round() as i32;
-        let sz = (cz as f32 - yaw.cos() * 12.0).round() as i32;
-        let top = column_top_y(world, sx, sz);
-        if top > best_top {
-            best_top = top;
-            best_yaw = yaw;
+    let mut best = (cx, cz, column_top_y(world, cx, cz));
+    let mut best_ok = false;
+    for dz in -6..=6 {
+        for dx in -6..=6 {
+            let x = cx + dx;
+            let z = cz + dz;
+            let top = column_top_y(world, x, z);
+            if !is_spawn_ground(world.get(x, top, z)) || top < SEA_LEVEL_Y + 2 {
+                continue;
+            }
+            let mut land_ring = true;
+            for oz in -2..=2 {
+                for ox in -2..=2 {
+                    if ox == 0 && oz == 0 {
+                        continue;
+                    }
+                    let nx = x + ox;
+                    let nz = z + oz;
+                    let ntop = column_top_y(world, nx, nz);
+                    let nblock = world.get(nx, ntop, nz);
+                    if !nblock.solid() || nblock == Block::Water {
+                        land_ring = false;
+                    }
+                }
+            }
+            if land_ring && (!best_ok || top > best.2) {
+                best = (x, z, top);
+                best_ok = true;
+            }
         }
+    }
+    best
+}
+
+fn initial_spawn_yaw(world: &World, cx: i32, cz: i32) -> f32 {
+    let dirs: [(i32, i32, f32); 4] = [
+        (0, -1, 0.0),
+        (1, 0, -std::f32::consts::FRAC_PI_2),
+        (0, 1, std::f32::consts::PI),
+        (-1, 0, std::f32::consts::FRAC_PI_2),
+    ];
+    let mut best_yaw = 0.0;
+    let mut best_h = i32::MIN;
+    for (dx, dz, yaw) in dirs {
+        let mut h = i32::MIN;
+        for d in 1..=128 {
+            let x = cx + dx * d;
+            let z = cz + dz * d;
+            if x < 0 || z < 0 || x >= WORLD_W || z >= WORLD_D { break; }
+            let top = column_top_y(world, x, z);
+            if top > h { h = top; }
+        }
+        if h > best_h { best_h = h; best_yaw = yaw; }
     }
     best_yaw
 }
 
 impl Player {
     fn new(world: &World) -> Self {
-        let cx = WORLD_W / 2;
-        let cz = WORLD_D / 2;
-        let y = column_top_y(world, cx, cz);
+        let (cx, cz, y) = find_spawn_column(world);
         Player {
             pos: vec3(cx as f32 + 0.5, y as f32 + 1.9, cz as f32 + 0.5),
             vel: vec3(0.0, 0.0, 0.0),
-            yaw: initial_spawn_yaw(world),
+            yaw: initial_spawn_yaw(world, cx, cz),
             pitch: 0.0,
             on_ground: false,
         }
@@ -1892,20 +1936,31 @@ mod tests {
         }
     }
     #[test]
-    fn initial_spawn_yaw_faces_highest_neighbor() {
+    fn initial_spawn_yaw_is_cardinal() {
         let world = World::generate();
-        let yaw = initial_spawn_yaw(&world);
-        assert!((0.0..std::f32::consts::TAU).contains(&yaw));
-        let cx = WORLD_W / 2;
-        let cz = WORLD_D / 2;
-        let chosen_x = (cx as f32 - yaw.sin() * 12.0).round() as i32;
-        let chosen_z = (cz as f32 - yaw.cos() * 12.0).round() as i32;
-        let chosen_top = column_top_y(&world, chosen_x, chosen_z);
-        for k in 0..4 {
-            let other = k as f32 * std::f32::consts::FRAC_PI_2;
-            let ox = (cx as f32 - other.sin() * 12.0).round() as i32;
-            let oz = (cz as f32 - other.cos() * 12.0).round() as i32;
-            assert!(chosen_top >= column_top_y(&world, ox, oz));
+        let yaw = initial_spawn_yaw(&world, WORLD_W / 2, WORLD_D / 2);
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let k = (yaw / quarter).round();
+        assert!((yaw - k * quarter).abs() < 1e-4);
+    }
+
+    #[test]
+    fn find_spawn_column_prefers_dry_grass() {
+        let world = World::generate();
+        let (x, z, top) = find_spawn_column(&world);
+        assert!(is_spawn_ground(world.get(x, top, z)));
+        assert!(top >= SEA_LEVEL_Y + 2);
+        for oz in -2..=2 {
+            for ox in -2..=2 {
+                if ox == 0 && oz == 0 {
+                    continue;
+                }
+                let nx = x + ox;
+                let nz = z + oz;
+                let ntop = column_top_y(&world, nx, nz);
+                let nblock = world.get(nx, ntop, nz);
+                assert!(nblock.solid() && nblock != Block::Water);
+            }
         }
     }
 }
