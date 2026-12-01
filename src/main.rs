@@ -1135,7 +1135,7 @@ fn main() {
         }
 
         // 2D HUD
-        set_camera(&Camera2D::default());
+        set_default_camera();
         let (sw, sh) = (screen_width(), screen_height());
         let eye_in_water = world.get(player.pos.x.floor() as i32, player.pos.y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
         if let Some(tint) = underwater_tint(eye_in_water) {
