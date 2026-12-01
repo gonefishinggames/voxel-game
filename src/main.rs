@@ -114,6 +114,14 @@ fn minimap_cell_color(world: &World, mx: usize, my: usize) -> Color {
     Color::new(0.06, 0.06, 0.12, 1.0)
 }
 
+fn fill_minimap_image(image: &mut Image, world: &World) {
+    for my in 0..MINIMAP_SIZE {
+        for mx in 0..MINIMAP_SIZE {
+            image.set_pixel(mx as u32, my as u32, minimap_cell_color(world, mx, my));
+        }
+    }
+}
+
 fn perf_line(avg_frame_ms: f32, frames: u32, fps: f32, chunks_drawn: usize, water_tick_max_ms: f32) -> String {
     format!("perf: avg frame {:.2} ms over {} frames, fps {:.1}, chunks drawn {}, water tick max {:.2} ms",
             avg_frame_ms, frames, fps, chunks_drawn, water_tick_max_ms)
@@ -779,12 +787,8 @@ fn main() {
     let gen_ms = t_gen.elapsed().as_secs_f64() * 1000.0;
     let mut player = Player::new(&world);
     let mut minimap_image = Image::gen_image_color(MINIMAP_SIZE as u16, MINIMAP_SIZE as u16, Color::new(0.06, 0.06, 0.12, 1.0));
-    for my in 0..MINIMAP_SIZE {
-        for mx in 0..MINIMAP_SIZE {
-            minimap_image.set_pixel(mx as u32, my as u32, minimap_cell_color(&world, mx, my));
-        }
-    }
-    let minimap_texture = Texture2D::from_image(&minimap_image);
+    fill_minimap_image(&mut minimap_image, &world);
+    let mut minimap_texture = Texture2D::from_image(&minimap_image);
     let t_mesh = std::time::Instant::now();
     let mut chunks = Chunks::new(&world);
     let mesh_ms = t_mesh.elapsed().as_secs_f64() * 1000.0;
@@ -895,6 +899,8 @@ fn main() {
                         world.rebuild_water_index();
                         chunks = Chunks::new(&world);
                         eprintln!("loaded world from {}", WORLD_SAVE_PATH);
+                        fill_minimap_image(&mut minimap_image, &world);
+                        minimap_texture = Texture2D::from_image(&minimap_image);
                         toast = Some(("Loaded world".to_string(), TOAST_SECONDS));
                     } else {
                         eprintln!("load failed: invalid block id in {}", WORLD_SAVE_PATH);
