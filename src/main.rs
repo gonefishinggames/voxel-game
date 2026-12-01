@@ -818,6 +818,18 @@ fn cycle_selection(current: usize, delta: isize, len: usize) -> usize {
     ((current as isize + delta) % len as isize + len as isize) as usize % len
 }
 
+#[allow(dead_code)]
+const RENDER_DISTANCE_PRESETS: [f32; 3] = [100.0, 150.0, 200.0];
+
+#[allow(dead_code)]
+fn next_render_distance(current: f32, presets: &[f32]) -> f32 {
+    if presets.is_empty() { return current; }
+    match presets.iter().position(|&d| d == current) {
+        Some(i) => presets[(i + 1) % presets.len()],
+        None => presets[0],
+    }
+}
+
 fn palette_index_of(palette: &[(Block, &str)], block: Block) -> Option<usize> {
     palette.iter().position(|(b, _)| *b == block)
 }
@@ -1621,6 +1633,13 @@ mod tests {
         assert_eq!(cycle_selection(3, 2, 9), 5);
         assert_eq!(cycle_selection(3, -5, 9), 7);
         assert_eq!(cycle_selection(0, 1, 0), 0);
+    }
+
+    #[test]
+    fn next_render_distance_cycles() {
+        assert_eq!(next_render_distance(100.0, &RENDER_DISTANCE_PRESETS), 150.0);
+        assert_eq!(next_render_distance(200.0, &RENDER_DISTANCE_PRESETS), 100.0);
+        assert_eq!(next_render_distance(123.0, &RENDER_DISTANCE_PRESETS), 100.0);
     }
 
     #[test]
