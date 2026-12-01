@@ -5,8 +5,11 @@ import { spawn, execSync } from 'node:child_process';
 import { writeFileSync, statSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const URL_TARGET = process.argv[2] || 'http://127.0.0.1:8000/';
-const SHOT = process.argv[3] || '/tmp/webcheck-firefox.png';
+const _args = process.argv.slice(2);
+const LOOK = _args.includes('--look');
+const _pos = _args.filter(a => a !== '--look');
+const URL_TARGET = _pos[0] || 'http://127.0.0.1:8000/';
+const SHOT = _pos[1] || '/tmp/webcheck-firefox.png';
 const PORT = 4444;
 const BASE = `http://127.0.0.1:${PORT}`;
 
@@ -84,6 +87,25 @@ async function runOnce({ headless, useXvfb }) {
     });
     await delay(800);
 
+    const plRes = await api(`/session/${sessionId}/execute/sync`, {
+      method: 'POST',
+      body: { script: 'const c=document.querySelector("#glcanvas"); return [document.pointerLockElement===c, document.hasFocus()]', args: [] },
+    });
+    const pointerLock = !!(plRes && plRes[0]);
+    const hasFocus = !!(plRes && plRes[1]);
+
+    if (LOOK) {
+      await api(`/session/${sessionId}/actions`, {
+        method: 'POST',
+        body: { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [
+          { type: 'pointerMove', duration: 100, origin: 'viewport', x: 640, y: 360 },
+          { type: 'pointerMove', duration: 100, origin: 'viewport', x: 760, y: 300 },
+          { type: 'pointerMove', duration: 100, origin: 'viewport', x: 880, y: 240 },
+        ] }] },
+      });
+      await delay(500);
+    }
+
     await api(`/session/${sessionId}/actions`, {
       method: 'POST',
       body: { actions: [{ type: 'key', id: 'keyboard', actions: [{ type: 'keyDown', value: 'w' }] }] },
@@ -99,7 +121,7 @@ async function runOnce({ headless, useXvfb }) {
     const bytes = Buffer.from(shotB64, 'base64');
     writeFileSync(SHOT, bytes);
 
-    return { title, cw, ch, webgl2, bytes: bytes.length, stderrLines };
+    return { title, cw, ch, webgl2, pointerLock, hasFocus, look: LOOK, bytes: bytes.length, stderrLines };
   } finally {
     if (sessionId) { try { await api(`/session/${sessionId}`, { method: 'DELETE' }); } catch {} }
     try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
@@ -147,6 +169,8 @@ try {
   console.log('title:', result.title);
   console.log('canvas:', `${result.cw}x${result.ch}`);
   console.log('webgl2:', result.webgl2 ? 'yes' : 'no');
+  console.log('pointerLock:', result.pointerLock ? 'yes' : 'no');
+  if (result.look) console.log('look: yes');
   console.log('screenshot:', SHOT, result.bytes, 'bytes');
   console.log('geckodriver stderr (filtered):');
   for (const l of errLines) console.log('  ', l.slice(0, 300));

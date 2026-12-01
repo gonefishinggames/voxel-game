@@ -129,6 +129,12 @@ try {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
   await delay(700);
 
+  const plRes = await send('Runtime.evaluate', {
+    expression: '(() => { const c = document.querySelector("#glcanvas"); return document.pointerLockElement === c; })()',
+    returnByValue: true,
+  });
+  const pointerLock = !!plRes.result?.value;
+
   if (holdMs > 0) {
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
     await delay(holdMs);
@@ -154,6 +160,7 @@ try {
   console.log('title:', canvasInfo?.title ?? '(none)');
   console.log('final title:', finalTitle);
   console.log('canvas:', canvasInfo ? `${canvasInfo.w}x${canvasInfo.h}` : 'MISSING');
+  console.log('pointerLock:', pointerLock ? 'yes' : 'no');
   console.log('screenshot:', SHOT, bytes.length, 'bytes');
   console.log('console errors/exceptions (' + uniq.length + '):');
   for (const line of uniq.slice(0, 10)) console.log('  ', line.slice(0, 300));
