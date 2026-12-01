@@ -21,6 +21,8 @@ const WATER_GRAVITY: f32 = -4.0;
 const SWIM_UP_SPEED: f32 = 3.0;
 const WATER_TERMINAL_FALL_SPEED: f32 = -3.0;
 const WATER_MOVE_FACTOR: f32 = 0.6;
+const FLY_SPEED: f32 = 12.0;
+const FLY_VERTICAL_SPEED: f32 = 8.0;
 const WORLD_SAVE_PATH: &str = "world.save";
 const SNOW_LINE_Y: i32 = 32;
 const SEA_LEVEL_Y: i32 = 12;
@@ -660,6 +662,10 @@ fn water_gravity_step(velocity_y: f32, dt: f32, in_water: bool, want_up: bool, o
     }
 }
 
+fn fly_vertical_velocity(want_up: bool, want_down: bool) -> f32 {
+    if want_up { FLY_VERTICAL_SPEED } else if want_down { -FLY_VERTICAL_SPEED } else { 0.0 }
+}
+
 fn help_panel_layout(sw: f32, sh: f32) -> (f32, f32, f32, f32) {
     let w = 460.0f32.min(sw - 20.0);
     let h = 300.0f32.min(sh - 20.0);
@@ -699,6 +705,7 @@ fn main() {
     ];
     let mut selected_idx = 0usize;
     let mut show_help = false;
+    let mut fly_mode = false;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
     camera.z_far = 200.0;
@@ -803,6 +810,7 @@ fn main() {
         if is_key_pressed(KeyCode::Key9) { selected_idx = 8; }
         if is_key_pressed(KeyCode::Key0) { selected_idx = 9; }
         if is_key_pressed(KeyCode::H) { show_help = !show_help; }
+        if is_key_pressed(KeyCode::F) { fly_mode = !fly_mode; }
         let (_, wheel_y) = mouse_wheel();
         if wheel_y != 0.0 {
             selected_idx = cycle_selection(selected_idx, if wheel_y > 0.0 { -1 } else { 1 }, palette.len());
@@ -826,13 +834,18 @@ fn main() {
         if move_dir.length() > 0.0 { move_dir = move_dir.normalize(); }
         let feet_y = player.pos.y - 0.9;
         let in_water = world.get(player.pos.x.floor() as i32, feet_y.floor() as i32, player.pos.z.floor() as i32) == Block::Water;
-        let mut speed = horizontal_speed_for(is_key_down(KeyCode::LeftShift));
-        if in_water { speed *= WATER_MOVE_FACTOR; }
+        let mut speed = if fly_mode { FLY_SPEED } else { horizontal_speed_for(is_key_down(KeyCode::LeftShift)) };
+        if in_water && !fly_mode { speed *= WATER_MOVE_FACTOR; }
         player.vel.x = move_dir.x * speed;
         player.vel.z = move_dir.z * speed;
         let want_up = is_key_down(KeyCode::Space);
-        player.vel.y = water_gravity_step(player.vel.y, dt, in_water, want_up, player.on_ground);
-        if want_up && (in_water || player.on_ground) { player.on_ground = false; }
+        if fly_mode {
+            player.vel.y = fly_vertical_velocity(want_up, is_key_down(KeyCode::LeftControl));
+            player.on_ground = false;
+        } else {
+            player.vel.y = water_gravity_step(player.vel.y, dt, in_water, want_up, player.on_ground);
+            if want_up && (in_water || player.on_ground) { player.on_ground = false; }
+        }
 
         let new_pos = player.pos + player.vel * dt;
         if !Player::collides(&world, new_pos.x, player.pos.y, player.pos.z) { player.pos.x = new_pos.x; }
@@ -923,7 +936,7 @@ fn main() {
         draw_rectangle(10.0, sh - 60.0, 220.0, 50.0, Color::new(0.0, 0.0, 0.0, 0.6));
         draw_rectangle(18.0, sh - 52.0, 34.0, 34.0, selected_color);
         draw_text(&format!("{}  [{}]", selected_name, selected_idx + 1), 60.0, sh - 28.0, 20.0, WHITE);
-        draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit", 10.0, 24.0, 16.0, WHITE);
+        draw_text("WASD move  Shift sprint  Space jump  LMB break  RMB place  1-9 select  Esc quit  F fly", 10.0, 24.0, 16.0, WHITE);
         let fps_text = format!("FPS: {}", get_fps());
         let chunks_text = format!("chunks drawn: {} / {}", chunks_drawn, total_chunks);
         draw_text(&fps_text, sw - 150.0, 24.0, 20.0, WHITE);
@@ -934,7 +947,7 @@ fn main() {
             draw_rectangle(px, py, pw, ph, Color::new(0.0, 0.0, 0.0, 0.8));
             draw_text("Controls", px + 20.0, py + 40.0, 28.0, WHITE);
             let lines = [
-                "WASD - move   Shift - sprint   Space - jump",
+                "WASD - move   Shift - sprint   Space - jump   F - fly",
                 "Left click - break   Right click - place",
                 "1-9,0 - pick block   Mouse wheel - cycle",
                 "F5 - save   F9 - load   H - toggle help   Esc - quit",
@@ -1165,6 +1178,17 @@ mod tests {
     #[test]
     fn water_gravity_step_air_jump_on_ground() {
         assert_eq!(water_gravity_step(0.0, 0.016, false, true, true), JUMP_SPEED);
+    }
+
+    #[test]
+    fn fly_vertical_velocity_signs() {
+        assert_eq!(fly_vertical_velocity(true, false), FLY_VERTICAL_SPEED);
+        assert_eq!(fly_vertical_velocity(false, true), -FLY_VERTICAL_SPEED);
+    }
+
+    #[test]
+    fn fly_vertical_velocity_neither_key_is_zero() {
+        assert_eq!(fly_vertical_velocity(false, false), 0.0);
     }
 
     #[test]
