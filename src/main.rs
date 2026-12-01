@@ -29,6 +29,7 @@ const SNOW_LINE_Y: i32 = 32;
 const SEA_LEVEL_Y: i32 = 12;
 const WATER_FLOW_TICK_SECONDS: f32 = 0.25;
 const WATER_FLOW_MAX_CELLS_PER_TICK: usize = 256;
+const WATER_FLOW_MAX_DISTANCE: u8 = 5;
 const PERF_LOG_INTERVAL_SECONDS: f32 = 5.0;
 const TOAST_SECONDS: f32 = 2.5;
 
@@ -199,7 +200,9 @@ fn water_fall_moves_from(world: &World, cells: &[(i32, i32, i32)], max_moves: us
 fn water_flow_targets_from(world: &World, cells: &[(i32, i32, i32)], max_cells: usize) -> Vec<(i32, i32, i32)> {
     let mut candidates: Vec<(i32, i32, i32)> = Vec::new();
     for &(x, y, z) in cells {
-        if y > SEA_LEVEL_Y { continue; }
+        if world.water_flow.get(&(x, y, z)).copied().unwrap_or(0) >= WATER_FLOW_MAX_DISTANCE {
+            continue;
+        }
         for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
             let nx = x + dx;
             let nz = z + dz;
@@ -290,6 +293,7 @@ fn save_bytes_to_voxels(bytes: &[u8]) -> Option<Vec<Block>> {
 struct World {
     blocks: Vec<Block>,
     water_cells: std::collections::HashSet<(i32, i32, i32)>,
+    water_flow: std::collections::HashMap<(i32, i32, i32), u8>,
 }
 
 impl World {
@@ -307,24 +311,47 @@ impl World {
         if !Self::in_bounds(x, y, z) { return; }
         let old = self.blocks[Self::idx(x, y, z)];
         self.blocks[Self::idx(x, y, z)] = b;
-        if old == Block::Water && b != Block::Water { self.water_cells.remove(&(x, y, z)); }
-        if old != Block::Water && b == Block::Water { self.water_cells.insert((x, y, z)); }
+        if old == Block::Water && b != Block::Water { self.water_cells.remove(&(x, y, z)); self.water_flow.remove(&(x, y, z)); }
+        if old != Block::Water && b == Block::Water { self.water_cells.insert((x, y, z)); self.water_flow.entry((x, y, z)).or_insert(0); }
     }
     fn rebuild_water_index(&mut self) {
         self.water_cells.clear();
+        self.water_flow.clear();
         for y in 0..WORLD_H {
             for x in 0..WORLD_W {
                 for z in 0..WORLD_D {
                     if self.blocks[Self::idx(x, y, z)] == Block::Water {
                         self.water_cells.insert((x, y, z));
+                        self.water_flow.insert((x, y, z), 0);
                     }
                 }
             }
         }
     }
+    fn flow_water_into(&mut self, x: i32, y: i32, z: i32) -> bool {
+        if self.get(x, y, z) != Block::Air {
+            return false;
+        }
+        let mut nearest = u8::MAX;
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            if let Some(&level) = self.water_flow.get(&(x + dx, y, z + dz)) {
+                nearest = nearest.min(level);
+            }
+        }
+        if nearest == u8::MAX {
+            return false;
+        }
+        let level = nearest + 1;
+        if level > WATER_FLOW_MAX_DISTANCE {
+            return false;
+        }
+        self.set(x, y, z, Block::Water);
+        self.water_flow.insert((x, y, z), level);
+        true
+    }
     #[cfg(test)]
     fn empty() -> Self {
-        World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize], water_cells: std::collections::HashSet::new() }
+        World { blocks: vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize], water_cells: std::collections::HashSet::new(), water_flow: std::collections::HashMap::new() }
     }
     fn generate() -> Self {
         let mut blocks = vec![Block::Air; (WORLD_W * WORLD_H * WORLD_D) as usize];
@@ -440,7 +467,7 @@ impl World {
                 }
             }
         }
-        let mut w = World { blocks, water_cells: std::collections::HashSet::new() };
+        let mut w = World { blocks, water_cells: std::collections::HashSet::new(), water_flow: std::collections::HashMap::new() };
         w.rebuild_water_index();
         w
     }
@@ -1006,8 +1033,9 @@ fn main() {
             }
             let targets = water_flow_targets_from(&world, &water, WATER_FLOW_MAX_CELLS_PER_TICK);
             for (x, y, z) in targets {
-                world.set(x, y, z, Block::Water);
-                changed_cells.push((x, y, z));
+                if world.flow_water_into(x, y, z) {
+                    changed_cells.push((x, y, z));
+                }
             }
             if !changed_cells.is_empty() {
                 chunks.rebuild_cells(&world, &changed_cells);
@@ -1962,5 +1990,23 @@ mod tests {
                 assert!(nblock.solid() && nblock != Block::Water);
             }
         }
+    }
+
+    #[test]
+    fn water_spreads_above_sea_level_within_distance_cap() {
+        let mut w = World::empty();
+        for x in 0..20 {
+            w.set(x, 19, 10, Block::Stone);
+        }
+        w.set(5, 20, 10, Block::Water);
+        for _ in 0..10 {
+            let cells: Vec<(i32, i32, i32)> = w.water_cells.iter().copied().collect();
+            let targets = water_flow_targets_from(&w, &cells, 256);
+            for (x, y, z) in targets {
+                w.flow_water_into(x, y, z);
+            }
+        }
+        assert_eq!(w.get(10, 20, 10), Block::Water);
+        assert_eq!(w.get(11, 20, 10), Block::Air);
     }
 }
