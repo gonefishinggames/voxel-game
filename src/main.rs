@@ -874,6 +874,7 @@ fn main() {
     let mut started = false;
     let mut fly_mode = false;
     let mut paused = false;
+    let mut fullscreen = false;
     let mut render_dist = RENDER_DIST;
     let mut camera = Camera3D::default();
     camera.fovy = 70.0f32.to_radians();
@@ -996,6 +997,7 @@ fn main() {
         if is_key_pressed(KeyCode::Key0) { selected_idx = 9; }
         if is_key_pressed(KeyCode::H) { show_help = !show_help; }
         if is_key_pressed(KeyCode::P) { paused = !paused; }
+        if is_key_pressed(KeyCode::F11) { fullscreen = !fullscreen; set_fullscreen(fullscreen); }
         if is_key_pressed(KeyCode::F2) { render_dist = next_render_distance(render_dist, &RENDER_DISTANCE_PRESETS); }
         if is_key_pressed(KeyCode::F) { fly_mode = !fly_mode; }
         let (_, wheel_y) = mouse_wheel();
@@ -1221,7 +1223,8 @@ fn main() {
                 "WASD - move   Shift - sprint   Space - jump   F - fly",
                 "Left click - break   Right click - place",
                 "1-9,0 - pick block   Middle click - pick looked block",
-                "F5 - save   F9 - load   H - toggle help   P - pause   F2 - view dist   Esc - quit",
+                "F5 - save   F9 - load   H - help   P - pause   F2 - view dist",
+                "F11 - fullscreen   Esc - quit",
             ];
             for (i, line) in lines.iter().enumerate() {
                 draw_text(line, px + 20.0, py + 90.0 + i as f32 * 40.0, 18.0, WHITE);
