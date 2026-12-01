@@ -22,7 +22,7 @@ Single file: `src/main.rs` (~1820 lines, macroquad 0.4, edition 2024). Everythin
 - **Meshing:** `greedy_mesh` turns a voxel-getter closure into quads; `emit_quad` appends vertices/indices. `build_chunk` = full detail; `build_chunk_lod(..., scale)` = coarser LOD (scale 2 and 4). Each chunk stores three meshes (`[Mesh; 3]`, LOD 0/1/2) built up front in `Chunks::new`.
 - **Chunk cache and edits:** `Chunks` holds the mesh table. Editing a block calls `rebuild_around`, which rebuilds the 3×3×3 chunk neighborhood (all three LODs) so face culling at chunk borders stays correct. Rebuild is not incremental: any voxel change re-meshes those chunks.
 - **Per-frame loop (`main`, inside `macroquad::Window::from_config` async block):** input → player update (yaw/pitch from mouse, WASD, gravity, AABB collision via `Player::collides`) → raycast (`raycast`) for break/place target → render. Render picks LOD by distance (`< LOD_NEAR` → LOD 0, `< LOD_MID` → LOD 1, else LOD 2), skips chunks beyond `RENDER_DIST`, and frustum-culls before `draw_mesh`. 2D HUD drawing uses `set_default_camera()` (screen space), NOT `Camera2D::default()`.
-- **Tests:** `#[cfg(test)] mod tests` at file bottom, no separate test files. 56 tests pass, 1 ignored (~2.4 s). The ignored one is the headless `bench_chunk_mesh_and_edit_rebuild` benchmark. They run against the real `World::generate()`.
+- **Tests:** `#[cfg(test)] mod tests` at file bottom, no separate test files. 59 tests pass, 1 ignored (~5 s). The ignored one is the headless `bench_chunk_mesh_and_edit_rebuild` benchmark. They run against the real `World::generate()`.
 
 ## Gotchas
 
